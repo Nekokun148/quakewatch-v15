@@ -1,4 +1,6 @@
 export const WAVE_LIFETIME = 10 * 60 * 1000;
+export const WAVE_TARGET_FPS = 60;
+const FRAME_INTERVAL = 1000 / WAVE_TARGET_FPS;
 
 export function waveDistances(origin, now, depthKm = 0) {
   const age = Math.max(0, now - origin);
@@ -10,21 +12,28 @@ export function waveDistances(origin, now, depthKm = 0) {
 export function animateWaves({ origin, depthKm = 0, update, finish = () => {}, environment = window }) {
   let frame;
   let stopped = false;
+  let nextFrameAt;
   function stop() {
     if (stopped) return;
     stopped = true;
     environment.cancelAnimationFrame(frame);
     finish();
   }
-  function draw() {
+  function draw(timestamp, initial = false) {
     if (stopped) return;
     const now = environment.Date.now();
     if (!Number.isFinite(origin) || origin > now + 10000) { stop(); return; }
     const distances = waveDistances(origin, now, depthKm);
     if (distances.age >= WAVE_LIFETIME) { stop(); return; }
-    update(distances);
+    const clock = Number.isFinite(timestamp) ? timestamp : now;
+    if (initial || nextFrameAt === undefined || clock + .75 >= nextFrameAt) {
+      update(distances);
+      if (stopped) return;
+      if (!initial) nextFrameAt = nextFrameAt === undefined || clock - nextFrameAt >= FRAME_INTERVAL
+        ? clock + FRAME_INTERVAL : nextFrameAt + FRAME_INTERVAL;
+    }
     frame = environment.requestAnimationFrame(draw);
   }
-  draw();
+  draw(undefined, true);
   return stop;
 }

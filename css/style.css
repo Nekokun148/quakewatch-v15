@@ -68,6 +68,11 @@ button:disabled {
 #settingsToggle svg { flex: none; }
 #settingsToggle[aria-expanded="true"] { background: #3b3e45; }
 .settings-panel { grid-column: 1 / -1; max-height: min(52dvh, 460px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 0 6px; border-top: 1px solid #383a40; }
+.settings-save { grid-column: 1 / -1; }
+.settings-save button { margin: 0 6px 6px 0; }
+.settings-save p { font-size: 11px; line-height: 1.5; }
+.settings-resume { grid-column: 1 / -1; margin: 0; font-size: 12px; }
+.settings-resume button { min-height: 44px; margin-left: 8px; }
 
 .topbar h1 span {
   font-size: 13px;
@@ -216,17 +221,7 @@ button:disabled {
 .map-controls { display: contents; }
 .map-source { order: 2; }
 .map-legend { order: 3; }
-.monitor-source-picker { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; font-size: 12px; }
-.monitor-source-picker select { min-width: 0; max-width: 100%; font: inherit; color: inherit; background: #202d3b; padding: 7px; border: 1px solid #526476; border-radius: 4px; }
-.monitor-source-picker a, .monitor-24h-note a { color: #a9e5e8; }
-.monitor-24h { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-.monitor-24h-note { margin: 0; padding: 6px 12px; color: #c0ccd9; font-size: 11px; line-height: 1.6; }
-.monitor-24h-frame { flex: 1; position: relative; min-height: 420px; overflow: hidden; background: #000; }
-.monitor-24h-frame iframe { position: absolute; left: 50%; top: 50%; width: 380px; height: 520px; transform: translate(-50%, -50%); transform-origin: center; border: 0; background: #000; }
-@media (max-width: 1000px) {
-  .monitor-source-picker select { flex: 1 1 240px; }
-  .monitor-24h-frame { flex: none; height: clamp(500px, 70dvh, 800px); }
-}
+.monitor-integration-note { grid-column: 1 / -1; margin: 0; padding: 4px 12px; font-size: 11px; line-height: 1.5; color: #b7c9de; }
 .map-toolbar { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid #383a40; background: #25262c; }
 .map-toolbar .monitor-heading { padding: 7px 14px 3px; }
 .map-toolbar .monitor-tabs { padding: 8px 12px 4px; align-items: center; }
@@ -822,21 +817,13 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
   .map-toolbar .monitor-heading { padding: 6px 8px; gap: 3px; }
   .monitor-heading h2 { font-size: 13px; }
   #monitorStatus { font-size: 10px; overflow-wrap: anywhere; }
-  .monitor-source-picker { padding: 5px 8px; gap: 6px; font-size: 11px; }
-  .monitor-source-picker select { flex: none; width: 100%; min-height: 44px; font-size: 14px; }
-  .monitor-source-picker a { display: inline-flex; align-items: center; min-height: 44px; }
   .map-toolbar .monitor-tabs { padding: 4px 8px; flex-wrap: wrap; }
   .map-toolbar .monitor-tabs button { min-width: 0; min-height: 44px; font-size: 11px; }
   .map-toolbar .monitor-caption { padding: 4px 8px; font-size: 10px; }
   .map-source { flex: 0 0 auto; padding: 5px 8px; gap: 4px 8px; }
   .map-legend { flex: 0 0 auto; }
-  .monitor-24h, .map-panel .map-stage {
+  .map-panel .map-stage {
     grid-area: 1 / 2; min-width: 0; min-height: 0; height: 100%;
-  }
-  .monitor-24h-frame { flex: 1 1 0; min-height: 0; height: auto; }
-  .monitor-24h-note {
-    order: 1; flex-shrink: 0; max-height: 36px; overflow-y: auto;
-    padding: 3px 6px; font-size: 10px; line-height: 1.4;
   }
   .side-panel { overflow: visible; border-left: 0; border-top: 1px solid #304056; }
 }

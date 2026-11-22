@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="app-brand">
       <h1>QuakeWatch ver15</h1>
-      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.85</span>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.86</span>
       <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
     </div>
     <div class="header-tools">
@@ -29,8 +29,15 @@
     </div>
     <p id="status">接続準備中…</p>
     <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
+    <p id="settingsResumeNotice" class="settings-resume" role="status" hidden>保存した音声ON設定があります。<button id="settingsResumeAudio" type="button">音声ONを復元</button></p>
     <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.85 / 更新日 2026-11-22</p>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.86 / 更新日 2026-11-22</p>
+      <div class="settings-save">
+        <button id="settingsSave" type="button">設定を保存</button>
+        <button id="settingsClear" type="button">保存した設定を削除</button>
+        <p id="settingsSaveStatus" role="status">設定を変更して「設定を保存」を押してください。</p>
+        <p class="muted">観測指標・観測網・音声ON/OFFをこのブラウザーに保存します。声・VOICEVOX優先・現在地表示も記憶します。APIキーや外部サービスの許可は保存しません。</p>
+      </div>
       <div class="alarm-control">
         <div class="alarm-actions">
           <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
@@ -85,24 +92,17 @@
             <h2 id="strongMonitorHeading">全国の揺れ</h2>
             <span id="monitorStatus" role="status">待機中</span>
           </div>
-          <div class="monitor-source-picker">
-            <label for="monitorSource">強震モニタの表示</label>
-            <select id="monitorSource">
-              <option value="sakura" selected>強震モニタ - 24H（さくら）</option>
-              <option value="unified">QuakeWatch統合地図（震源・P波・S波）</option>
-            </select>
-            <a href="https://kwatch-24h.net/2sec_alm_i.html" target="_blank" rel="noopener noreferrer">24Hを別画面で開く</a>
-          </div>
-          <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標" hidden>
+          <p class="monitor-integration-note">強震モニタの観測画像・震源・P波・S波を統合表示 ／ P/S円の描画目標：60FPS</p>
+          <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標">
             <button id="viewIntensity" type="button" role="tab" aria-selected="true" aria-controls="monitorDisplay">リアルタイム震度</button>
             <button id="viewAcceleration" type="button" role="tab" aria-selected="false" aria-controls="monitorDisplay" tabindex="-1">最大加速度</button>
           </div>
-          <div id="monitorCaption" class="monitor-caption" hidden>
+          <div id="monitorCaption" class="monitor-caption">
             <strong id="monitorTitle">リアルタイム震度（地表・目安）</strong>
             <time id="monitorTime">観測画像未受信</time>
           </div>
         </section>
-        <div id="mapSource" class="map-source" hidden>
+        <div id="mapSource" class="map-source">
           <label for="stationNetwork">地図の観測網</label>
           <select id="stationNetwork">
             <option value="all">すべて</option>
@@ -113,10 +113,11 @@
           <a id="monitorMaintenanceLink" href="https://www.kyoshin.bosai.go.jp/ja/news/" target="_blank" rel="noopener noreferrer" hidden>防災科研のメンテナンス案内</a>
           <span id="monitorNetworkCoverage"></span>
           <span id="observedExtentStatus">観測点の範囲：座標付き観測震度を待機中</span>
+          <a href="https://eqdata.sakura.ne.jp/kyoshin/" target="_blank" rel="noopener noreferrer">参考：さくら24H（同じ防災科研の観測画像）</a>
           <a href="http://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener noreferrer">防災科研 強震モニタ</a>
           <a href="https://www.kyoshin.bosai.go.jp/ja/about_kmoni/" target="_blank" rel="noopener noreferrer">利用条件</a>
         </div>
-        <details id="mapLegend" class="map-legend" hidden>
+        <details id="mapLegend" class="map-legend">
           <summary>凡例</summary>
           <p id="intensityLegendHeading" class="intensity-legend-heading">発表震度</p>
           <ul class="intensity-legend" aria-labelledby="intensityLegendHeading">
@@ -143,11 +144,7 @@
           </div>
         </details>
       </div>
-      <section id="monitor24hDisplay" class="monitor-24h" aria-label="強震モニタ - 24H">
-        <p class="monitor-24h-note">表示元：<a href="https://eqdata.sakura.ne.jp/kyoshin/" target="_blank" rel="noopener noreferrer">地震マップ「強震モニタ - 24H」</a> ／ 元データ：防災科研。画像の時刻・取得状況は24H画面内で確認してください。QuakeWatchの震源・P波・S波は上の表示切替から確認できます。</p>
-        <div id="monitor24hFrame" class="monitor-24h-frame"></div>
-      </section>
-      <div id="monitorDisplay" class="map-stage" role="tabpanel" aria-labelledby="viewIntensity" hidden>
+      <div id="monitorDisplay" class="map-stage" role="tabpanel" aria-labelledby="viewIntensity">
         <div id="map" aria-label="日本全国のリアルタイム震度・最大加速度・地震情報の統合地図"></div>
         <div id="wavePrediction" class="wave-prediction" hidden aria-label="P波・S波の簡易到達予測"></div>
         <img id="monitorScale" class="monitor-scale" alt="防災科研公式の観測指標スケール" width="55" height="301" hidden>

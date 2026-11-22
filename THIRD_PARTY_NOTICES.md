@@ -2,14 +2,11 @@
 
 ## Strong-motion Monitor - 24H (Earthquake Map)
 
-The default monitor embeds the original external page linked by its operator:
-https://eqdata.sakura.ne.jp/kyoshin/
-https://kwatch-24h.net/2sec_alm_i.html
-The operator credits NIED as the original observation image source.
-QuakeWatch does not bundle, proxy, parse or cache this third-party page or its
-images. The external page's own timestamp and status must be checked there.
-QuakeWatch's integrated map remains available separately with its existing
-Wolfx / DMDATA reports and predicted P/S arrival circles.
+The operator at https://eqdata.sakura.ne.jp/kyoshin/ credits NIED as the
+observation image source. QuakeWatch displays NIED observation image colors
+on its own integrated map together with separately received earthquake reports
+and predicted P/S circles. No third-party monitor page is embedded or parsed.
+Image colors are not exact numeric measurements or proof of an earthquake.
 
 ## Wolfx Open API
 

@@ -7,7 +7,7 @@ import { createLocationController } from './location.js';
 import { observationCircle, measuredPoints, selectObservationReport, acceptsQuakeReport, sameQuakeReport, parseReportTime, displayObservationTime, quakeReportTime, intensityColor, createObservationFeed } from './observations.js';
 import { renderObservationRegions } from './observation-ui.js';
 import { createStrongMotionController } from './strong-motion.js';
-import { mountMonitorView } from './monitor-view.js';
+import { createSettingsStore, mountSettingsControls } from './settings.js';
 import { createAlarmController, createAlarmAnnouncer } from './alarm.js';
 import { createEEWTracker, eewInfo, meetsAlarmThreshold } from './eew.js';
 import { mountDmdata } from './dmdata-ui.js';
@@ -40,12 +40,20 @@ const state = {
   stationLayer: null,
   markerLayer: null,
   waveLayer: null,
+  waveRenderer: null,
   localMap: null,
   waveTimers: [],
   reconnectTimer: null
 };
 
 const $ = id => document.getElementById(id);
+const settingsStatus = (phase, text) => {
+  $('settingsSaveStatus').textContent = text;
+  $('settingsSaveStatus').dataset.phase = phase;
+};
+const settingsStore = createSettingsStore({ onStatus: settingsStatus });
+const savedSettings = settingsStore.load();
+let settingsControls;
 function updateSpeechFallback(info) {
   const notice = $('speechFallback');
   notice.hidden = !info;
@@ -117,13 +125,11 @@ const MAP_BOUNDS = { north: 46.8, south: 24.0, west: 122.0, east: 149.6 };
 const LOCAL_VIEWBOX = { width: 1000, height: 1000 };
 const PX_PER_KM = LOCAL_VIEWBOX.width / ((MAP_BOUNDS.east - MAP_BOUNDS.west) * 88);
 let preserveMapView = false;
-let monitorView;
 const moveToEpicenter = createEpicenterFocus({ getMap: () => state.leafletMap,
   getLocalMap: () => state.localMap, project: projectLatLng, viewBox: LOCAL_VIEWBOX });
 function focusEarthquake(report, position, options) {
   if (moveToEpicenter(report, position, options)) {
     preserveMapView = true;
-    if (options?.manual) monitorView?.select('unified');
   }
 }
 
@@ -556,6 +562,7 @@ function startLeafletWaveAnimation(pos, origin, depthKm) {
   const L = window.L;
   state.waveLayer.clearLayers();
   const pRing = L.circle(leafletLatLng(pos), {
+    pane: 'wavePane', renderer: state.waveRenderer,
     radius: 0,
     color: '#48f08c',
     dashArray: '8 6',
@@ -565,6 +572,7 @@ function startLeafletWaveAnimation(pos, origin, depthKm) {
     interactive: false
   }).addTo(state.waveLayer);
   const sRing = L.circle(leafletLatLng(pos), {
+    pane: 'wavePane', renderer: state.waveRenderer,
     radius: 0,
     color: '#ff9d2e',
     weight: 3,
@@ -966,6 +974,10 @@ function loadMap() {
   state.leafletMap.setMaxBounds([[MAP_BOUNDS.south - 10, MAP_BOUNDS.west - 10], [MAP_BOUNDS.north + 10, MAP_BOUNDS.east + 10]]);
   state.stationLayer = L.layerGroup().addTo(state.leafletMap);
   state.waveLayer = L.layerGroup().addTo(state.leafletMap);
+  state.leafletMap.createPane('wavePane').style.zIndex = 430;
+  state.leafletMap.getPane('wavePane').style.pointerEvents = 'none';
+  state.waveRenderer = L.svg({ pane: 'wavePane' });
+  state.waveRenderer?.addTo(state.leafletMap);
   state.markerLayer = L.layerGroup().addTo(state.leafletMap);
   state.locationLayer = L.layerGroup().addTo(state.leafletMap);
   state.leafletMap.createPane('observationPane').style.zIndex = 450;
@@ -1052,6 +1064,7 @@ $('locationToggle').addEventListener('click', () => {
 });
 
 $('speechToggle').addEventListener('click', () => {
+  settingsControls?.audioChanged('speech');
   if (state.speech) { voicevoxPreference.cancelPending(); speech.disable(); }
   else if (speech.enable()) {
     void voicevoxPreference.prepare();
@@ -1060,6 +1073,7 @@ $('speechToggle').addEventListener('click', () => {
 });
 
 $('speechTest').addEventListener('click', () => {
+  settingsControls?.audioChanged('speech');
   if (speech.enable()) {
     void voicevoxPreference.prepare();
     speech.say('読み上げのテストです。日本語の音声を確認しています。', { interrupt: true, waitForCloud: true });
@@ -1096,10 +1110,10 @@ $('reconnect').addEventListener('click', () => {
   if (!dmdataActive && !sharedActive) {
     wolfxActive = false; wolfxFeed.stop(); yditsFeed.stop(); resumeWolfx();
   }
-  if (monitorView.source === 'sakura') monitorView.reload();
-  else void strongMotion.tick();
+  void strongMotion.tick();
 });
 $('alarmToggle').addEventListener('change', async () => {
+  settingsControls?.audioChanged('alarm');
   if ($('alarmToggle').checked) await alarm.enable();
   else {
     alarmAnnouncer.cancel();
@@ -1107,6 +1121,7 @@ $('alarmToggle').addEventListener('change', async () => {
   }
 });
 $('alarmTest').addEventListener('click', async () => {
+  settingsControls?.audioChanged('alarm');
   if (await alarm.enable()) alarmAnnouncer.announce('', { sound: true });
 });
 let monitorFrames = 0;
@@ -1184,10 +1199,6 @@ const strongMotion = createStrongMotionController({
 let monitorMetric;
 const monitorTabs = [['viewIntensity', 'intensity'], ['viewAcceleration', 'acceleration']];
 function selectMonitorMetric(mode, force = false) {
-  if (monitorView?.source === 'sakura') {
-    monitorMetric = mode;
-    return;
-  }
   if (monitorMetric === mode && !force) return;
   monitorMetric = mode;
   for (const [id, value] of monitorTabs) {
@@ -1220,25 +1231,26 @@ for (const [id, metric] of monitorTabs) {
   });
 }
 window.__quakeWatchV15 = { onData, state };
+$('stationNetwork').value = savedSettings?.network || 'all';
 loadMap();
 monitorMappingReady = loadMonitorMapping().catch(() => {
   document.body.dataset.qwMapping = 'error';
   return null;
 });
 document.body.dataset.qwMapView = 'unified';
-monitorView = mountMonitorView({
-  onSakura() {
-    strongMotion.stop(); resetMonitorColors(); monitorChanges.reset(); monitorObservation = null;
-    $('monitorScale').hidden = true;
-    $('monitorChangedStations').replaceChildren();
-    $('monitorChangeStatus').textContent = '画像色の変化：24H表示中・統合地図で画像比較を再開';
-    document.body.dataset.qwMonitorChanges = '0';
-    delete document.body.dataset.qwMonitorTime;
-  },
-  onUnified() {
-    selectMonitorMetric(monitorMetric || 'intensity', true);
-    state.leafletMap?.invalidateSize({ pan: false });
-    if (!preserveMapView) fitJapanView();
+document.body.dataset.qwMonitorSource = 'unified';
+selectMonitorMetric(savedSettings?.metric || 'intensity');
+settingsControls = mountSettingsControls({
+  document, store: settingsStore, saved: savedSettings, onStatus: settingsStatus,
+  readCurrent: () => ({
+    metric: monitorMetric, network: $('stationNetwork').value,
+    alarm: $('alarmToggle').checked, speech: state.speech
+  }),
+  async restoreAudio(wanted) {
+    const alarmReady = wanted.alarm ? alarm.enable() : Promise.resolve(true);
+    const speechReady = !wanted.speech || speech.enable();
+    if (wanted.speech && speechReady) void voicevoxPreference.prepare();
+    return { alarm: await alarmReady, speech: speechReady };
   }
 });
 let tremLayer;
@@ -1275,9 +1287,9 @@ mountTrem({
   }
 });
 $('showTaiwan').addEventListener('click', () => {
-  monitorView.select('unified'); preserveMapView = true; state.leafletMap?.setView([23.7, 121], 7);
+  preserveMapView = true; state.leafletMap?.setView([23.7, 121], 7);
 });
-$('showJapan').addEventListener('click', () => { monitorView.select('unified'); fitJapanView(); });
+$('showJapan').addEventListener('click', fitJapanView);
 let autoLocation = true;
 try { autoLocation = localStorage.getItem('qwLocationEnabled') !== 'false'; } catch {}
 if (autoLocation) locationControl.start();
