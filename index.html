@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="app-brand">
       <h1>QuakeWatch ver15</h1>
-      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.84</span>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.85</span>
       <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
     </div>
     <div class="header-tools">
@@ -30,7 +30,7 @@
     <p id="status">接続準備中…</p>
     <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
     <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.84 / 更新日 2026-11-22</p>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.85 / 更新日 2026-11-22</p>
       <div class="alarm-control">
         <div class="alarm-actions">
           <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
@@ -79,28 +79,70 @@
 
   <main class="layout">
     <section class="map-panel">
-      <section id="strongMonitor" class="map-toolbar" aria-labelledby="strongMonitorHeading">
-        <div class="monitor-heading">
-          <h2 id="strongMonitorHeading">全国の揺れ</h2>
-          <span id="monitorStatus" role="status">待機中</span>
-        </div>
-        <div class="monitor-source-picker">
-          <label for="monitorSource">強震モニタの表示</label>
-          <select id="monitorSource">
-            <option value="sakura" selected>強震モニタ - 24H（さくら）</option>
-            <option value="unified">QuakeWatch統合地図（震源・P波・S波）</option>
+      <div class="map-controls">
+        <section id="strongMonitor" class="map-toolbar" aria-labelledby="strongMonitorHeading">
+          <div class="monitor-heading">
+            <h2 id="strongMonitorHeading">全国の揺れ</h2>
+            <span id="monitorStatus" role="status">待機中</span>
+          </div>
+          <div class="monitor-source-picker">
+            <label for="monitorSource">強震モニタの表示</label>
+            <select id="monitorSource">
+              <option value="sakura" selected>強震モニタ - 24H（さくら）</option>
+              <option value="unified">QuakeWatch統合地図（震源・P波・S波）</option>
+            </select>
+            <a href="https://kwatch-24h.net/2sec_alm_i.html" target="_blank" rel="noopener noreferrer">24Hを別画面で開く</a>
+          </div>
+          <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標" hidden>
+            <button id="viewIntensity" type="button" role="tab" aria-selected="true" aria-controls="monitorDisplay">リアルタイム震度</button>
+            <button id="viewAcceleration" type="button" role="tab" aria-selected="false" aria-controls="monitorDisplay" tabindex="-1">最大加速度</button>
+          </div>
+          <div id="monitorCaption" class="monitor-caption" hidden>
+            <strong id="monitorTitle">リアルタイム震度（地表・目安）</strong>
+            <time id="monitorTime">観測画像未受信</time>
+          </div>
+        </section>
+        <div id="mapSource" class="map-source" hidden>
+          <label for="stationNetwork">地図の観測網</label>
+          <select id="stationNetwork">
+            <option value="all">すべて</option>
+            <option value="K-NET">K-NET</option>
+            <option value="KiK-net">KiK-net</option>
           </select>
-          <a href="https://kwatch-24h.net/2sec_alm_i.html" target="_blank" rel="noopener noreferrer">24Hを別画面で開く</a>
+          <span id="monitorCoverage">観測画像の色：未受信</span>
+          <a id="monitorMaintenanceLink" href="https://www.kyoshin.bosai.go.jp/ja/news/" target="_blank" rel="noopener noreferrer" hidden>防災科研のメンテナンス案内</a>
+          <span id="monitorNetworkCoverage"></span>
+          <span id="observedExtentStatus">観測点の範囲：座標付き観測震度を待機中</span>
+          <a href="http://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener noreferrer">防災科研 強震モニタ</a>
+          <a href="https://www.kyoshin.bosai.go.jp/ja/about_kmoni/" target="_blank" rel="noopener noreferrer">利用条件</a>
         </div>
-        <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標" hidden>
-          <button id="viewIntensity" type="button" role="tab" aria-selected="true" aria-controls="monitorDisplay">リアルタイム震度</button>
-          <button id="viewAcceleration" type="button" role="tab" aria-selected="false" aria-controls="monitorDisplay" tabindex="-1">最大加速度</button>
-        </div>
-        <div id="monitorCaption" class="monitor-caption" hidden>
-          <strong id="monitorTitle">リアルタイム震度（地表・目安）</strong>
-          <time id="monitorTime">観測画像未受信</time>
-        </div>
-      </section>
+        <details id="mapLegend" class="map-legend" hidden>
+          <summary>凡例</summary>
+          <p id="intensityLegendHeading" class="intensity-legend-heading">発表震度</p>
+          <ul class="intensity-legend" aria-labelledby="intensityLegendHeading">
+            <li class="intensity-1">1</li>
+            <li class="intensity-2">2</li>
+            <li class="intensity-3">3</li>
+            <li class="intensity-4">4</li>
+            <li class="intensity-5">5弱</li>
+            <li class="intensity-5-upper">5強</li>
+            <li class="intensity-6">6弱</li>
+            <li class="intensity-6-upper">6強</li>
+            <li class="intensity-7">7</li>
+          </ul>
+          <div class="legend">
+            <span><i class="dot land-station"></i>未受信</span>
+            <span><i class="dot sea-station"></i>海底観測点（未受信）</span>
+            <span><i class="dot epicenter"></i>震源</span>
+            <span><i class="dot" style="background:transparent;border:2px dotted #55dce8"></i>観測点を囲む範囲</span>
+            <span><i class="dot p-wave"></i>P波到達予測</span>
+            <span><i class="dot s-wave"></i>S波到達予測</span>
+            <span><i class="dot eew"></i>緊急地震速報</span>
+            <span><i class="dot sensing"></i>全国感知ネット</span>
+            <span><i class="dot current-location-dot"></i>現在地</span>
+          </div>
+        </details>
+      </div>
       <section id="monitor24hDisplay" class="monitor-24h" aria-label="強震モニタ - 24H">
         <p class="monitor-24h-note">表示元：<a href="https://eqdata.sakura.ne.jp/kyoshin/" target="_blank" rel="noopener noreferrer">地震マップ「強震モニタ - 24H」</a> ／ 元データ：防災科研。画像の時刻・取得状況は24H画面内で確認してください。QuakeWatchの震源・P波・S波は上の表示切替から確認できます。</p>
         <div id="monitor24hFrame" class="monitor-24h-frame"></div>
@@ -110,46 +152,6 @@
         <div id="wavePrediction" class="wave-prediction" hidden aria-label="P波・S波の簡易到達予測"></div>
         <img id="monitorScale" class="monitor-scale" alt="防災科研公式の観測指標スケール" width="55" height="301" hidden>
       </div>
-      <div id="mapSource" class="map-source" hidden>
-        <label for="stationNetwork">地図の観測網</label>
-        <select id="stationNetwork">
-          <option value="all">すべて</option>
-          <option value="K-NET">K-NET</option>
-          <option value="KiK-net">KiK-net</option>
-        </select>
-        <span id="monitorCoverage">観測画像の色：未受信</span>
-        <a id="monitorMaintenanceLink" href="https://www.kyoshin.bosai.go.jp/ja/news/" target="_blank" rel="noopener noreferrer" hidden>防災科研のメンテナンス案内</a>
-        <span id="monitorNetworkCoverage"></span>
-        <span id="observedExtentStatus">観測点の範囲：座標付き観測震度を待機中</span>
-        <a href="http://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener noreferrer">防災科研 強震モニタ</a>
-        <a href="https://www.kyoshin.bosai.go.jp/ja/about_kmoni/" target="_blank" rel="noopener noreferrer">利用条件</a>
-      </div>
-      <details id="mapLegend" class="map-legend" hidden>
-        <summary>凡例</summary>
-        <p id="intensityLegendHeading" class="intensity-legend-heading">発表震度</p>
-        <ul class="intensity-legend" aria-labelledby="intensityLegendHeading">
-          <li class="intensity-1">1</li>
-          <li class="intensity-2">2</li>
-          <li class="intensity-3">3</li>
-          <li class="intensity-4">4</li>
-          <li class="intensity-5">5弱</li>
-          <li class="intensity-5-upper">5強</li>
-          <li class="intensity-6">6弱</li>
-          <li class="intensity-6-upper">6強</li>
-          <li class="intensity-7">7</li>
-        </ul>
-        <div class="legend">
-          <span><i class="dot land-station"></i>未受信</span>
-          <span><i class="dot sea-station"></i>海底観測点（未受信）</span>
-          <span><i class="dot epicenter"></i>震源</span>
-          <span><i class="dot" style="background:transparent;border:2px dotted #55dce8"></i>観測点を囲む範囲</span>
-          <span><i class="dot p-wave"></i>P波到達予測</span>
-          <span><i class="dot s-wave"></i>S波到達予測</span>
-          <span><i class="dot eew"></i>緊急地震速報</span>
-          <span><i class="dot sensing"></i>全国感知ネット</span>
-          <span><i class="dot current-location-dot"></i>現在地</span>
-        </div>
-      </details>
     </section>
 
     <aside class="side-panel">
