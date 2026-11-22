@@ -7,7 +7,7 @@ const MAINTENANCE_NOTICE_END = Date.parse('2026-11-20T00:00:00+09:00');
 
 export function createStrongMotionController({
   apiBase, environment = window, fetcher = fetch,
-  onFrame = () => {}, onStatus = () => {}
+  onFrame = () => {}, onStatus: notify = () => {}
 }) {
   const base = new URL(apiBase, environment.location.href);
   if (!/^https?:$/.test(base.protocol) || base.username || base.password) throw new Error('Invalid monitor API');
@@ -19,6 +19,13 @@ export function createStrongMotionController({
   let busy = false;
   let lastStamp = '';
   let retryAt = 0;
+  let failures = 0, lastStatus = '';
+  const onStatus = (phase, text) => {
+    const key = `${phase}/${text}`;
+    if (key === lastStatus) return;
+    lastStatus = key;
+    notify(phase, text);
+  };
   const now = () => environment.Date?.now() ?? Date.now();
   const hasCurrentMaintenanceNotice = () => now() >= MAINTENANCE_NOTICE_START && now() < MAINTENANCE_NOTICE_END;
   function reportMaintenance(announced = false) {
@@ -31,13 +38,16 @@ export function createStrongMotionController({
   function loadImage(url, signal) {
     return new Promise((resolve, reject) => {
       const img = new environment.Image();
-      const cancel = () => { img.src = ''; finish(new Error('Aborted')); };
-      const timeout = environment.setTimeout(() => finish(new Error('Image timeout')), 3500);
+      let finished = false;
+      const cancel = () => finish(new Error('Aborted'));
+      const timeout = environment.setTimeout(() => finish(new Error('Image timeout')), 6000);
       function finish(error) {
+        if (finished) return;
+        finished = true;
         environment.clearTimeout(timeout);
         signal.removeEventListener('abort', cancel);
         img.onload = img.onerror = null;
-        if (error) reject(error);
+        if (error) { img.src = ''; reject(error); }
         else resolve(img);
       }
       img.onload = () => finish(img.naturalWidth > 1 && img.naturalHeight > 1 ? null : new Error('No observation image'));
@@ -56,11 +66,16 @@ export function createStrongMotionController({
     request = new AbortController();
     const currentRequest = request;
     let stage = 'metadata', httpStatus = 0;
-    const deadline = environment.setTimeout(() => currentRequest.abort(), 5000);
+    const deadline = environment.setTimeout(() => currentRequest.abort(), 10000);
+    let cancelPending;
+    const aborted = new Promise((_, reject) => {
+      cancelPending = () => reject(new Error('Monitor request aborted'));
+      currentRequest.signal.addEventListener('abort', cancelPending, { once: true });
+    });
     try {
       const url = new URL('latest', base);
       url.searchParams.set('metric', metric);
-      const response = await fetcher(url.href, { cache: 'no-store', signal: currentRequest.signal });
+      const response = await Promise.race([fetcher(url.href, { cache: 'no-store', signal: currentRequest.signal }), aborted]);
       if (episode !== generation || currentRequest.signal.aborted) return;
       if (response.status === 404) {
         retryAt = now() + 30000;
@@ -75,13 +90,13 @@ export function createStrongMotionController({
       }
       httpStatus = response.status;
       if (response.status === 503 && response.headers?.get('Content-Type')?.includes('application/json')) {
-        const error = await response.json();
+        const error = await Promise.race([response.json(), aborted]);
         if (episode !== generation || currentRequest.signal.aborted) return;
         if (error?.maintenance === true) { reportMaintenance(); return; }
       }
       if (!response.ok) throw new Error('Source unavailable');
       stage = 'format';
-      const data = await response.json();
+      const data = await Promise.race([response.json(), aborted]);
       if (episode !== generation || currentRequest.signal.aborted) return;
       if (data?.maintenance === true) { reportMaintenance(); return; }
       const observed = Date.parse(data.observedAt);
@@ -94,11 +109,14 @@ export function createStrongMotionController({
         const decodedImage = await loadImage(image.href, currentRequest.signal);
         if (episode !== generation || currentRequest.signal.aborted) return;
         stage = 'render';
-        await onFrame({ metric, url: image.href, image: decodedImage, timestamp: data.timestamp, observedAt: data.observedAt });
-        if (episode !== generation) return;
+        await Promise.race([onFrame({ metric, url: image.href, image: decodedImage, timestamp: data.timestamp,
+          observedAt: data.observedAt, signal: currentRequest.signal }), aborted]);
+        if (episode !== generation || currentRequest.signal.aborted) return;
         lastStamp = stamp;
       }
       if (episode === generation) {
+        failures = 0;
+        retryAt = 0;
         const age = Math.abs((environment.Date?.now() ?? Date.now()) - observed);
         if (age > 5000 && hasCurrentMaintenanceNotice()) {
           reportMaintenance(true);
@@ -112,17 +130,19 @@ export function createStrongMotionController({
           reportMaintenance(true);
           return;
         }
-        const reason = currentRequest.signal.aborted ? '強震モニタの受信が5秒以内に完了しませんでした'
+        retryAt = now() + Math.min(30000, 2000 * 2 ** Math.min(failures++, 4));
+        const reason = currentRequest.signal.aborted ? '強震モニタの受信が10秒以内に完了しませんでした'
           : stage === 'metadata' ? '強震モニタ中継の時刻情報を取得できません'
           : stage === 'format' ? '強震モニタ中継の応答形式を確認できません'
           : stage === 'image' ? '観測画像を読み込めません（配信元・通信・接続許可等は未特定）'
           : '観測点を描画できません（地図・地点対応表等を確認）';
         const status = stage === 'metadata' && Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599
           ? `（HTTP ${httpStatus}）` : '';
-        onStatus('error', reason + status + '・自動再試行待ち');
+        onStatus('error', reason + status + '・自動再接続待ち（最大30秒間隔）');
       }
     } finally {
       environment.clearTimeout(deadline);
+      currentRequest.signal.removeEventListener('abort', cancelPending);
       if (episode === generation) { busy = false; request = null; }
     }
   }
@@ -142,6 +162,8 @@ export function createStrongMotionController({
     metric = value;
     lastStamp = '';
     retryAt = 0;
+    failures = 0;
+    lastStatus = '';
     enabled = true;
     onStatus('loading', '公式観測画像を取得中');
     timer = environment.setInterval(tick, MONITOR_INTERVAL);

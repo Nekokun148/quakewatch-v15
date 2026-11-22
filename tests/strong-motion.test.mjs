@@ -81,6 +81,8 @@ test('stale images during announced maintenance are not labelled as updating liv
 
 test('decoded image reaches the map callback and failed rendering retries the same timestamp', async () => {
   const h = harness();
+  let clock = now;
+  h.environment.Date.now = () => clock;
   h.controller.start('intensity'); await flush();
   assert.equal(h.frames[0].image.naturalWidth, 352);
   assert.equal(h.frames[0].image.crossOrigin, 'anonymous');
@@ -91,6 +93,9 @@ test('decoded image reaches the map callback and failed rendering retries the sa
     onFrame: () => { if (++attempts === 1) throw new Error('Rendering failed'); }
   });
   controller.start('intensity'); await flush();
+  await controller.tick();
+  assert.equal(attempts, 1);
+  clock += 2000;
   await controller.tick();
   assert.equal(attempts, 2);
   controller.stop();
@@ -253,8 +258,68 @@ test('monitor metadata timeout is visible rather than a generic image failure', 
   }));
   h.controller.start('intensity');
   [...h.timers.values()][0](); await flush();
-  assert.match(h.states.at(-1).text, /5秒以内/);
+  assert.match(h.states.at(-1).text, /10秒以内/);
   assert.equal(h.frames.length, 0);
+  h.controller.stop();
+});
+
+test('repeated failures back off without repeating the same notice and recover automatically', async () => {
+  let clock = now, broken = true;
+  const h = harness(async () => broken ? { ok: false, status: 502 } : {
+    ok: true, json: async () => ({ ...snapshot, observedAt: new Date(clock).toISOString() }) });
+  h.environment.Date.now = () => clock;
+  h.controller.start('intensity'); await flush();
+  for (const delay of [2000, 4000, 8000, 16000, 30000]) {
+    const count = h.calls.length;
+    clock += delay - 1; await h.controller.tick(); assert.equal(h.calls.length, count);
+    clock++; await h.controller.tick(); assert.equal(h.calls.length, count + 1);
+  }
+  assert.equal(h.states.filter(s => s.phase === 'error').length, 1);
+  assert.match(h.states.at(-1).text, /HTTP 502/);
+  broken = false; clock += 30000; await h.controller.tick();
+  assert.equal(h.states.at(-1).phase, 'live'); assert.equal(h.frames.length, 1);
+  broken = true; clock += 1000; await h.controller.tick();
+  const count = h.calls.length;
+  clock += 1999; await h.controller.tick(); assert.equal(h.calls.length, count);
+  clock++; await h.controller.tick(); assert.equal(h.calls.length, count + 1);
+  h.controller.stop();
+});
+
+test('a fetcher ignoring abort cannot keep the monitor permanently busy after its deadline', async () => {
+  let requests = 0, clock = now;
+  const h = harness(() => ++requests === 1 ? new Promise(() => {}) : { ok: true, json: async () => snapshot });
+  h.environment.Date.now = () => clock;
+  h.controller.start('intensity');
+  [...h.timers.values()][0](); await flush();
+  assert.match(h.states.at(-1).text, /10秒以内/);
+  assert.equal(h.timers.size, 0);
+  await h.controller.tick(); assert.equal(requests, 1);
+  clock += 2000; await h.controller.tick();
+  assert.equal(requests, 2); assert.equal(h.frames.length, 1);
+  h.controller.stop();
+});
+
+test('image timeout cancels the unfinished download and the next successful frame is rendered', async () => {
+  let clock = now;
+  const h = harness(), images = [], scheduled = [];
+  h.environment.Date.now = () => clock;
+  h.environment.Image = class {
+    naturalWidth = 352; naturalHeight = 400;
+    constructor() { images.push(this); }
+    set src(value) { this.source = value; }
+  };
+  const schedule = h.environment.setTimeout;
+  h.environment.setTimeout = (fn, delay) => { scheduled.push({ fn, delay }); return schedule(fn, delay); };
+  h.controller.start('intensity'); await flush();
+  assert.ok(images[0].source.includes('/frame?'));
+  scheduled.find(item => item.delay === 6000).fn(); await flush();
+  assert.equal(images[0].source, '');
+  assert.equal(images[0].onload, null); assert.equal(images[0].onerror, null);
+  assert.equal(h.states.at(-1).phase, 'error'); assert.equal(h.timers.size, 0);
+  clock += 2000;
+  const retry = h.controller.tick(); await flush();
+  images[1].onload(); await retry;
+  assert.equal(h.states.at(-1).phase, 'live'); assert.equal(h.frames.length, 1);
   h.controller.stop();
 });
 

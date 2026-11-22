@@ -221,6 +221,7 @@ test('production image reception updates colors but does not display an earthqua
     displayObservationTime: value => value,
     $: id => { if (!elements.has(id)) elements.set(id, new Node()); return elements.get(id); }
   });
+  vm.runInContext(source.slice(source.indexOf('async function ensureMonitorMapping('), source.indexOf('function renderLocalObservationNetwork(')), context);
   vm.runInContext(pipeline, context);
   const receive = async green => {
     const pixels = new Uint8ClampedArray(352 * 400 * 4);
@@ -238,6 +239,13 @@ test('production image reception updates colors but does not display an earthqua
   assert.equal(document.body.dataset.qwLiveStations, '1');
   assert.match(elements.get('monitorNetworkCoverage').textContent, /K-NET 0地点 \/ KiK-net 1地点/);
   assert.equal(styles.at(-1).fillColor, '#00ff00');
+  context.state.leafletMap = null;
+  context.state.localMap = {};
+  await receive(false);
+  assert.equal(styles.at(-1).fillColor, '#0000ff');
+  assert.equal(document.body.dataset.qwMonitorFrames, '3');
+  await callbacks.onFrame({ metric: 'intensity', signal: { aborted: true } });
+  assert.equal(document.body.dataset.qwMonitorFrames, '3');
   callbacks.onStatus('error', 'test reception failure');
   assert.equal(h.rings.layers.length, 0); assert.equal(h.labels.children.length, 0);
   assert.equal(document.body.dataset.qwMonitorChanges, '0');
@@ -249,6 +257,46 @@ test('production image reception updates colors but does not display an earthqua
 });
 
 
+
+test('fallback SVG stations receive image colors and preserve network filtering', async () => {
+  const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
+  const stationCircles = new Map(), children = [];
+  const elements = { stationNetwork: { value: 'all' }, map: { dataset: {} } };
+  const context = vm.createContext({ stationCircles, UNRECEIVED_COLOR,
+    state: { localMap: { stationLayer: { appendChild: node => children.push(node) } } },
+    buildObservationStations: () => ['K-NET', 'KiK-net'].map((network, i) => ({
+      code: 'TEST-' + i, network, type: 'land', lat: 35, lng: 140 })),
+    buildOffshoreStations: () => [{ code: 'TEST-SEA', network: 'S-net', type: 'sea', lat: 35, lng: 141 }],
+    projectLatLng: () => ({ x: 500, y: 500 }), makeSvgElement: (tag, attributes) => ({ tag, attributes, style: {} }),
+    $: id => elements[id], updateDiagnostics() {} });
+  vm.runInContext(source.slice(source.indexOf('function filterObservationNetwork()'), source.indexOf("$('stationNetwork').addEventListener")), context);
+  vm.runInContext(source.slice(source.indexOf('function renderLocalObservationNetwork('), source.indexOf('function renderLocalMap(')), context);
+  context.renderLocalObservationNetwork();
+  assert.equal(children.length, 3); assert.equal(stationCircles.size, 3);
+  const station = stationCircles.get('TEST-0');
+  assert.equal(station.layer.element.style.fill, UNRECEIVED_COLOR);
+  station.layer.setStyle({ fillColor: '#00ff00', fillOpacity: 1 });
+  assert.equal(station.layer.element.style.fill, '#00ff00');
+  assert.equal(station.layer.element.style.fillOpacity, '1');
+  elements.stationNetwork.value = 'KiK-net'; context.filterObservationNetwork();
+  assert.equal(children[0].style.display, 'none'); assert.equal(children[1].style.display, '');
+  assert.equal(children[2].style.display, 'none');
+  elements.stationNetwork.value = 'all'; context.filterObservationNetwork();
+  assert.ok(children.every(node => node.style.display === ''));
+});
+
+test('a failed station mapping load is retried rather than poisoning all future frames', async () => {
+  const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
+  let reloads = 0;
+  const context = vm.createContext({ monitorMappingReady: Promise.resolve(null), document: { body: { dataset: {} } },
+    loadMonitorMapping: async () => { reloads++; return [{ code: 'TEST-MAPPING' }]; } });
+  vm.runInContext(source.slice(source.indexOf('async function ensureMonitorMapping('), source.indexOf('function renderLocalObservationNetwork(')), context);
+  await assert.rejects(context.ensureMonitorMapping(), /Station mapping unavailable/);
+  assert.equal(context.monitorMappingReady, null);
+  const mapping = await context.ensureMonitorMapping();
+  assert.equal(mapping[0].code, 'TEST-MAPPING'); assert.equal(reloads, 1);
+  await context.ensureMonitorMapping(); assert.equal(reloads, 1);
+});
 
 test('network selection filters only station layers and restores all networks', async () => {
   const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');

@@ -369,6 +369,8 @@ function filterObservationNetwork() {
   $('map').dataset.stationNetwork = network;
   for (const { layer, station } of stationCircles.values()) {
     const visible = network === 'all' || station.network === network;
+    if (layer.element) { layer.element.style.display = visible ? '' : 'none'; continue; }
+    if (!state.stationLayer) continue;
     if (visible && !state.stationLayer.hasLayer(layer)) state.stationLayer.addLayer(layer);
     if (!visible && state.stationLayer.hasLayer(layer)) state.stationLayer.removeLayer(layer);
   }
@@ -428,22 +430,41 @@ async function loadMonitorMapping() {
   monitorPoints = matchMonitorPoints(catalog, buildObservationStations());
   if (!monitorPoints.length) throw new Error('No verified station mappings');
   document.body.dataset.qwMappedStations = String(monitorPoints.length);
+  document.body.dataset.qwMapping = 'ready';
   return monitorPoints;
+}
+
+async function ensureMonitorMapping() {
+  if (!monitorMappingReady) monitorMappingReady = loadMonitorMapping().catch(() => {
+    document.body.dataset.qwMapping = 'error';
+    return null;
+  });
+  const mapping = await monitorMappingReady;
+  if (!mapping) { monitorMappingReady = null; throw new Error('Station mapping unavailable'); }
+  return mapping;
 }
 
 function renderLocalObservationNetwork() {
   if (!state.localMap) return;
+  stationCircles.clear();
   const stations = [...buildObservationStations(), ...buildOffshoreStations()];
   for (const s of stations) {
     const p = projectLatLng({ lat: s.lat, lng: s.lng });
     if (!p) continue;
-    state.localMap.stationLayer.appendChild(makeSvgElement('circle', {
+    const element = makeSvgElement('circle', {
       cx: p.x,
       cy: p.y,
       r: s.type === 'sea' ? 4.2 : 3.2,
       'data-network': s.network,
       class: s.type === 'sea' ? 'sea-station-svg' : 'land-station-svg'
-    }));
+    });
+    const layer = { element, setStyle({ fillColor, fillOpacity }) {
+      if (fillColor !== undefined) element.style.fill = fillColor;
+      if (fillOpacity !== undefined) element.style.fillOpacity = String(fillOpacity);
+    } };
+    layer.setStyle({ fillColor: UNRECEIVED_COLOR, fillOpacity: s.type === 'sea' ? 0 : .55 });
+    stationCircles.set(s.code, { layer, station: s, color: null });
+    state.localMap.stationLayer.appendChild(element);
   }
   filterObservationNetwork();
 }
@@ -1098,7 +1119,8 @@ function renderMonitorChanges(result) {
 const strongMotion = createStrongMotionController({
   apiBase: document.body.dataset.kmoniApiBase || 'api/strong-motion/',
   async onFrame(frame) {
-    if (!await monitorMappingReady) throw new Error('Station mapping unavailable');
+    await ensureMonitorMapping();
+    if (frame.signal?.aborted || frame.metric !== monitorMetric) return;
     const canvas = document.createElement('canvas');
     canvas.width = frame.image.naturalWidth;
     canvas.height = frame.image.naturalHeight;
@@ -1106,7 +1128,7 @@ const strongMotion = createStrongMotionController({
     context.drawImage(frame.image, 0, 0);
     const colors = frameColors(context.getImageData(0, 0, canvas.width, canvas.height), monitorPoints);
     if (frame.metric !== monitorMetric) return;
-    if (!state.leafletMap) throw new Error('Live monitor requires geographic map');
+    if (!state.leafletMap && !state.localMap) throw new Error('Monitor map unavailable');
     renderMonitorChanges(monitorChanges.receive({ colors, metric: frame.metric, observedAt: frame.observedAt }));
     monitorObservation = frame;
     let received = 0;
