@@ -35,8 +35,8 @@ test('compact header starts with settings closed while retaining audio, cloud an
   assert.match(html, /id="speechSummary"/);
   assert.match(css, /\.settings-panel\s*\{[^}]*max-height:[^}]*overflow-y: auto/);
   assert.match(css, /\[hidden\]\s*\{\s*display: none !important/);
-  assert.match(html, /<details class="map-legend">/);
-  assert.doesNotMatch(html.match(/<details class="map-legend"[^>]*>/)[0], /open/);
+  assert.match(html, /<details id="mapLegend" class="map-legend" hidden>/);
+  assert.doesNotMatch(html.match(/<details id="mapLegend"[^>]*>/)[0], /open/);
   assert.match(css, /\.region\s*\{[^}]*border-radius: 0;[^}]*background: transparent/);
 });
 

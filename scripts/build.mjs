@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const PUBLIC_FILES = [
+  'js/monitor-view.js',
   'js/epicenter-focus.js',
   'audio/eew-chime.wav',
   'js/trem-rts.js',

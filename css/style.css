@@ -213,6 +213,17 @@ button:disabled {
 }
 
 .map-stage { flex: 1; position: relative; min-height: 0; }
+.monitor-source-picker { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; font-size: 12px; }
+.monitor-source-picker select { min-width: 0; max-width: 100%; font: inherit; color: inherit; background: #202d3b; padding: 7px; border: 1px solid #526476; border-radius: 4px; }
+.monitor-source-picker a, .monitor-24h-note a { color: #a9e5e8; }
+.monitor-24h { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.monitor-24h-note { margin: 0; padding: 6px 12px; color: #c0ccd9; font-size: 11px; line-height: 1.6; }
+.monitor-24h-frame { flex: 1; position: relative; min-height: 420px; overflow: hidden; background: #000; }
+.monitor-24h-frame iframe { position: absolute; left: 50%; top: 50%; width: 380px; height: 520px; transform: translate(-50%, -50%); transform-origin: center; border: 0; background: #000; }
+@media (max-width: 1000px) {
+  .monitor-source-picker select { flex: 1 1 240px; }
+  .monitor-24h-frame { flex: none; height: clamp(500px, 70dvh, 800px); }
+}
 .map-toolbar { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid #383a40; background: #25262c; }
 .map-toolbar .monitor-heading { padding: 7px 14px 3px; }
 .map-toolbar .monitor-tabs { padding: 8px 12px 4px; align-items: center; }

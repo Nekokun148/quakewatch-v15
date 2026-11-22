@@ -1,5 +1,16 @@
 # Map Data
 
+## Strong-motion Monitor - 24H (Earthquake Map)
+
+The default monitor embeds the original external page linked by its operator:
+https://eqdata.sakura.ne.jp/kyoshin/
+https://kwatch-24h.net/2sec_alm_i.html
+The operator credits NIED as the original observation image source.
+QuakeWatch does not bundle, proxy, parse or cache this third-party page or its
+images. The external page's own timestamp and status must be checked there.
+QuakeWatch's integrated map remains available separately with its existing
+Wolfx / DMDATA reports and predicted P/S arrival circles.
+
 ## Wolfx Open API
 
 Wolfx is an unofficial data provider. QuakeWatch consumes its JMA EEW channel

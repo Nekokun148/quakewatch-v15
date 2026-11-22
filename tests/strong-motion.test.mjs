@@ -213,18 +213,19 @@ test('an old 404 cannot stop or delay a replacement monitor metric', async () =>
   await h.controller.tick(); assert.equal(h.calls.length, 3); h.controller.stop();
 });
 
-test('production app connects the monitor on page startup without an audio or location action', async () => {
+test('production app mounts 24H at startup and preserves independent reconnect and integrated monitor controls', async () => {
   const { readFile } = await import('node:fs/promises');
   const app = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
-  assert.match(app, /selectMonitorMetric\('intensity'\);/);
-  assert.ok(app.indexOf("selectMonitorMetric('intensity');") < app.indexOf('if (autoLocation)'));
+  const mount = app.indexOf('monitorView = mountMonitorView(');
+  assert.ok(mount > 0 && mount < app.indexOf('if (autoLocation)'));
   const { default: vm } = await import('node:vm');
   let reconnect, ticks = 0, starts = 0, stops = 0;
   const context = vm.createContext({
     $: () => ({ addEventListener(_type, callback) { reconnect = callback; } }),
     dmdataActive: false, sharedActive: false, wolfxActive: false,
     wolfxFeed: { stop() { stops++; } }, yditsFeed: { stop() { stops++; } },
-    resumeWolfx() { starts++; }, strongMotion: { tick() { ticks++; } }
+    resumeWolfx() { starts++; }, strongMotion: { tick() { ticks++; } },
+    monitorView: { source: 'unified', reload() { ticks++; } }
   });
   const start = app.indexOf("$('reconnect').addEventListener");
   const handler = app.slice(start, app.indexOf('\n});', start) + 4);
@@ -234,6 +235,22 @@ test('production app connects the monitor on page startup without an audio or lo
   reconnect(); assert.equal(ticks, 2); assert.equal(starts, 1); assert.equal(stops, 2);
   context.dmdataActive = false; context.sharedActive = true;
   reconnect(); assert.equal(ticks, 3); assert.equal(starts, 1); assert.equal(stops, 2);
+  context.monitorView.source = 'sakura';
+  reconnect(); assert.equal(ticks, 4); assert.equal(starts, 1); assert.equal(stops, 2);
+  const elements = new Map(); let viewCallbacks, imageStops = 0, resets = 0;
+  const metricCalls = [];
+  const mounted = vm.createContext({
+    mountMonitorView(options) { viewCallbacks = options; return {}; },
+    strongMotion: { stop() { imageStops++; } }, resetMonitorColors() { resets++; },
+    monitorChanges: { reset() {} }, monitorObservation: {}, monitorMetric: 'acceleration',
+    document: { body: { dataset: { qwMonitorTime: 'TEST-OLD' } } },
+    $: id => { if (!elements.has(id)) elements.set(id, { replaceChildren() {} }); return elements.get(id); },
+    selectMonitorMetric(...args) { metricCalls.push(args); }, state: {}, preserveMapView: true
+  });
+  vm.runInContext(app.slice(mount, app.indexOf('let tremLayer;')), mounted);
+  viewCallbacks.onSakura(); assert.equal(imageStops, 1); assert.equal(resets, 1);
+  assert.equal(mounted.monitorObservation, null); assert.equal(mounted.document.body.dataset.qwMonitorTime, undefined);
+  viewCallbacks.onUnified(); assert.deepEqual(metricCalls, [['acceleration', true]]);
 });
 
 test('stale frames show delayed status instead of being labelled live', async () => {

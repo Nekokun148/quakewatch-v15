@@ -7,6 +7,7 @@ import { createLocationController } from './location.js';
 import { observationCircle, measuredPoints, selectObservationReport, acceptsQuakeReport, sameQuakeReport, parseReportTime, displayObservationTime, quakeReportTime, intensityColor, createObservationFeed } from './observations.js';
 import { renderObservationRegions } from './observation-ui.js';
 import { createStrongMotionController } from './strong-motion.js';
+import { mountMonitorView } from './monitor-view.js';
 import { createAlarmController, createAlarmAnnouncer } from './alarm.js';
 import { createEEWTracker, eewInfo, meetsAlarmThreshold } from './eew.js';
 import { mountDmdata } from './dmdata-ui.js';
@@ -116,10 +117,14 @@ const MAP_BOUNDS = { north: 46.8, south: 24.0, west: 122.0, east: 149.6 };
 const LOCAL_VIEWBOX = { width: 1000, height: 1000 };
 const PX_PER_KM = LOCAL_VIEWBOX.width / ((MAP_BOUNDS.east - MAP_BOUNDS.west) * 88);
 let preserveMapView = false;
+let monitorView;
 const moveToEpicenter = createEpicenterFocus({ getMap: () => state.leafletMap,
   getLocalMap: () => state.localMap, project: projectLatLng, viewBox: LOCAL_VIEWBOX });
 function focusEarthquake(report, position, options) {
-  if (moveToEpicenter(report, position, options)) preserveMapView = true;
+  if (moveToEpicenter(report, position, options)) {
+    preserveMapView = true;
+    if (options?.manual) monitorView?.select('unified');
+  }
 }
 
 function showToast(text) {
@@ -1091,7 +1096,8 @@ $('reconnect').addEventListener('click', () => {
   if (!dmdataActive && !sharedActive) {
     wolfxActive = false; wolfxFeed.stop(); yditsFeed.stop(); resumeWolfx();
   }
-  void strongMotion.tick();
+  if (monitorView.source === 'sakura') monitorView.reload();
+  else void strongMotion.tick();
 });
 $('alarmToggle').addEventListener('change', async () => {
   if ($('alarmToggle').checked) await alarm.enable();
@@ -1177,8 +1183,12 @@ const strongMotion = createStrongMotionController({
 });
 let monitorMetric;
 const monitorTabs = [['viewIntensity', 'intensity'], ['viewAcceleration', 'acceleration']];
-function selectMonitorMetric(mode) {
-  if (monitorMetric === mode) return;
+function selectMonitorMetric(mode, force = false) {
+  if (monitorView?.source === 'sakura') {
+    monitorMetric = mode;
+    return;
+  }
+  if (monitorMetric === mode && !force) return;
   monitorMetric = mode;
   for (const [id, value] of monitorTabs) {
     const selected = mode === value;
@@ -1216,7 +1226,21 @@ monitorMappingReady = loadMonitorMapping().catch(() => {
   return null;
 });
 document.body.dataset.qwMapView = 'unified';
-selectMonitorMetric('intensity');
+monitorView = mountMonitorView({
+  onSakura() {
+    strongMotion.stop(); resetMonitorColors(); monitorChanges.reset(); monitorObservation = null;
+    $('monitorScale').hidden = true;
+    $('monitorChangedStations').replaceChildren();
+    $('monitorChangeStatus').textContent = '画像色の変化：24H表示中・統合地図で画像比較を再開';
+    document.body.dataset.qwMonitorChanges = '0';
+    delete document.body.dataset.qwMonitorTime;
+  },
+  onUnified() {
+    selectMonitorMetric(monitorMetric || 'intensity', true);
+    state.leafletMap?.invalidateSize({ pan: false });
+    if (!preserveMapView) fitJapanView();
+  }
+});
 let tremLayer;
 const tremCircles = new Map();
 mountTrem({
@@ -1250,8 +1274,10 @@ mountTrem({
     }
   }
 });
-$('showTaiwan').addEventListener('click', () => { preserveMapView = true; state.leafletMap?.setView([23.7, 121], 7); });
-$('showJapan').addEventListener('click', fitJapanView);
+$('showTaiwan').addEventListener('click', () => {
+  monitorView.select('unified'); preserveMapView = true; state.leafletMap?.setView([23.7, 121], 7);
+});
+$('showJapan').addEventListener('click', () => { monitorView.select('unified'); fitJapanView(); });
 let autoLocation = true;
 try { autoLocation = localStorage.getItem('qwLocationEnabled') !== 'false'; } catch {}
 if (autoLocation) locationControl.start();
