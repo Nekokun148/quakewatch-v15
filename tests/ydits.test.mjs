@@ -268,9 +268,9 @@ function eewUi() {
   return { calls, elements, state, receive: (data, options) => context.handleEEW(data, options) };
 }
 
-test('production app starts YDITS only, preserving JMA and strong-motion sources without P2P fallback', async () => {
+test('production app starts Wolfx first, preserving JMA and strong-motion sources without P2P fallback', async () => {
   assert.doesNotMatch(app, /new WebSocket|api\.p2pquake\.net|P2P_WS|P2P_HISTORY|loadHistory\(/);
-  assert.match(app, /void yditsFeed\.start\(\)/);
+  assert.match(app, /wolfxFeed\.start\(\);\s*const observationFeed/);
   assert.match(app, /createObservationFeed\(/); assert.match(app, /createStrongMotionController\(/);
   assert.match(app, /silent: snapshot\.stale \|\| snapshot\.training/);
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');

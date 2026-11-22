@@ -222,10 +222,10 @@ test('an unmatched cancellation is labelled and training history cannot match a 
 });
 test('DMDATA becomes primary only after confirmation and loss restores the existing feed', async () => {
   const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
-  let ydits, local; const calls = { starts: 0, stops: 0, backupStops: 0, reports: 0 }, elements = new Map();
+  let ydits, wolfx, local; const calls = { starts: 0, stops: 0, primaryStarts: 0, primaryStops: 0, reports: 0 }, elements = new Map();
   const context = vm.createContext({ Promise, location: { protocol: 'http:', hostname: '127.0.0.1' },
     createYditsEEWAdapter: () => () => null, createYditsFeed: opts => { ydits = opts; return { start() { calls.starts++; }, stop() { calls.stops++; } }; },
-    createWolfxFeed: () => ({ start() {}, stop() { calls.backupStops++; } }),
+    createWolfxFeed: opts => { wolfx = opts; return { start() { calls.primaryStarts++; }, stop() { calls.primaryStops++; } }; },
     mountDmdata: opts => { local = opts; }, document: { body: { dataset: {} } },
     $: id => { if (!elements.has(id)) elements.set(id, { dataset: {} }); return elements.get(id); }, updateDiagnostics() {}, onData() { calls.reports++; } });
   vm.runInContext(source.slice(source.indexOf('const adaptYdits ='), source.indexOf('const observationFeed =')), context);
@@ -234,10 +234,12 @@ test('DMDATA becomes primary only after confirmation and loss restores the exist
   vm.runInContext(source.slice(start, end), context);
   await new Promise(resolve => setImmediate(resolve));
   local.onStatus({ phase: 'loading', text: 'connecting' }); assert.equal(calls.stops, 0);
-  local.onStatus({ phase: 'live', text: 'DMDATA live' }); assert.equal(calls.stops, 1); assert.equal(calls.backupStops, 1);
+  local.onStatus({ phase: 'live', text: 'DMDATA live' }); assert.equal(calls.stops, 1); assert.equal(calls.primaryStops, 1);
   ydits.onStatus({ phase: 'error', server: 3, text: 'old error' }); assert.equal(elements.get('status').textContent, 'DMDATA live');
+  wolfx.onStatus({ phase: 'error', text: 'old Wolfx error' });
+  wolfx.onData({}, {}); assert.equal(calls.reports, 0); assert.equal(calls.starts, 0);
   local.onData({}, {}); assert.equal(calls.reports, 1);
-  local.onStatus({ phase: 'error', text: 'lost' }); assert.equal(calls.starts, 2);
+  local.onStatus({ phase: 'error', text: 'lost' }); assert.equal(calls.primaryStarts, 2); assert.equal(calls.starts, 0);
   local.onData({}, {}); assert.equal(calls.reports, 1);
 });
 

@@ -5,22 +5,76 @@ import { createEEWTracker, eewInfo } from '../js/eew.js';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-test('app starts fallback only after server 3 fails and closes it on YDITS recovery', async () => {
+test('app prefers Wolfx, immediately forwards the first recovered report, and only uses YDITS during failure', async () => {
   const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
-  let ydits, wolfx, starts = 0, stops = 0;
+  let ydits, wolfx;
+  const calls = { wolfxStarts: 0, wolfxStops: 0, yditsStarts: 0, yditsStops: 0, reports: [] };
   const elements = new Map();
-  const context = vm.createContext({ createYditsEEWAdapter: () => () => null,
-    createYditsFeed: options => { ydits = options; return { start() {} }; },
-    createWolfxFeed: options => { wolfx = options; return { start() { starts++; }, stop() { stops++; } }; },
-    document: { body: { dataset: {} } }, $: id => { if (!elements.has(id)) elements.set(id, { dataset: {} }); return elements.get(id); }, updateDiagnostics() {}, onData() {} });
+  const context = vm.createContext({ createYditsEEWAdapter: () => snapshot => snapshot.report,
+    createYditsFeed: options => { ydits = options; return {
+      start() { calls.yditsStarts++; ydits.onStatus({ phase: 'loading', server: 1, text: 'YDITS connecting' }); },
+      stop() { calls.yditsStops++; ydits.onStatus({ phase: 'off', server: 1, text: 'YDITS off' }); } }; },
+    createWolfxFeed: options => { wolfx = options; return { start() { calls.wolfxStarts++; }, stop() { calls.wolfxStops++; } }; },
+    document: { body: { dataset: {} } }, $: id => { if (!elements.has(id)) elements.set(id, { dataset: {} }); return elements.get(id); },
+    updateDiagnostics() {}, onData(report, options) { calls.reports.push([report, options]); } });
   vm.runInContext(source.slice(source.indexOf('const adaptYdits ='), source.indexOf('const observationFeed =')), context);
-  ydits.onStatus({ phase: 'error', server: 1, text: 'failure1' });
-  ydits.onStatus({ phase: 'error', server: 2, text: 'failure2' }); assert.equal(starts, 0);
-  ydits.onStatus({ phase: 'limited', server: 3, text: 'limited' }); assert.equal(starts, 0);
-  ydits.onStatus({ phase: 'error', server: 3, text: 'failure3' }); assert.equal(starts, 1);
+  assert.equal(calls.wolfxStarts, 1); assert.equal(calls.yditsStarts, 0);
   wolfx.onStatus({ phase: 'live', text: 'Wolfx live' });
-  ydits.onStatus({ phase: 'error', server: 1, text: 'failure1' }); assert.equal(elements.get('status').textContent, 'Wolfx live');
-  ydits.onStatus({ phase: 'live', server: 1, text: 'YDITS live' }); assert.equal(stops, 1); assert.equal(elements.get('status').textContent, 'YDITS live');
+  ydits.onStatus({ phase: 'error', server: 1, text: 'old failure' }); assert.equal(elements.get('status').textContent, 'Wolfx live');
+  ydits.onData({ report: { source: 'YDITS' } }); assert.equal(calls.reports.length, 0);
+  wolfx.onStatus({ phase: 'error', text: 'Wolfx lost' });
+  assert.equal(calls.yditsStarts, 1); assert.equal(elements.get('status').textContent, 'YDITS connecting');
+  ydits.onStatus({ phase: 'live', server: 1, text: 'YDITS live' });
+  ydits.onData({ report: { source: 'YDITS' }, stale: true, training: false });
+  assert.equal(calls.reports.length, 1); assert.equal(calls.reports[0][1].silent, true);
+  assert.equal(calls.wolfxStops, 0);
+  wolfx.onStatus({ phase: 'loading', text: 'Wolfx retry' });
+  wolfx.onStatus({ phase: 'connected', text: 'Wolfx checking' });
+  assert.equal(elements.get('status').textContent, 'YDITS live');
+  const report = { source: 'Wolfx', test: true }, options = { silent: true };
+  wolfx.onData(report, options);
+  assert.equal(calls.reports.length, 2); assert.equal(calls.reports[1][0], report); assert.equal(calls.reports[1][1], options);
+  const stopped = calls.yditsStops; assert.ok(stopped >= 2);
+  wolfx.onStatus({ phase: 'live', text: 'Wolfx recovered' });
+  ydits.onStatus({ phase: 'live', server: 1, text: 'late YDITS' });
+  ydits.onData({ report: { source: 'YDITS' } });
+  assert.equal(calls.reports.length, 2); assert.equal(elements.get('status').textContent, 'Wolfx recovered');
+  assert.equal(calls.wolfxStarts, 1); assert.equal(calls.wolfxStops, 0);
+  let shared;
+  Object.assign(context, { applySharedReport() {},
+    createSharedDmdataFeed: options => { shared = options; return {}; } });
+  vm.runInContext(source.slice(source.indexOf('const sharedFeed ='), source.indexOf('function applySharedReport')), context);
+  shared.onStatus({ phase: 'unconfigured', text: 'not configured' });
+  assert.equal(calls.wolfxStarts, 1);
+  shared.onStatus({ phase: 'live', text: 'DMDATA shared live' });
+  wolfx.onData(report, options); ydits.onData({ report });
+  assert.equal(calls.reports.length, 2);
+  wolfx.onStatus({ phase: 'error', text: 'late Wolfx failure' });
+  assert.equal(elements.get('status').textContent, 'DMDATA shared live');
+  assert.equal(calls.yditsStarts, 1);
+  shared.onStatus({ phase: 'error', text: 'shared lost' });
+  assert.equal(calls.wolfxStarts, 2);
+});
+
+test('an open Wolfx socket without valid packets fails in ten seconds, but a valid packet extends the watchdog', () => {
+  const sockets = [], timers = new Map(), statuses = [], reports = []; let id = 0;
+  class Socket {
+    constructor() { sockets.push(this); }
+    send() {}
+    close() { this.onclose?.(); }
+  }
+  const feed = createWolfxFeed({ environment: { WebSocket: Socket,
+    setTimeout(fn, delay) { timers.set(++id, { fn, delay }); return id; }, clearTimeout(key) { timers.delete(key); } },
+    onStatus: value => statuses.push(value), onData: report => reports.push(report) });
+  feed.start(); sockets[0].onopen();
+  assert.equal([...timers.values()][0].delay, 10000);
+  const [key, timeout] = [...timers][0]; timers.delete(key); timeout.fn();
+  assert.equal(statuses.at(-1).phase, 'error'); assert.equal([...timers.values()][0].delay, 5000);
+  const [retryKey, retry] = [...timers][0]; timers.delete(retryKey); retry.fn(); sockets[1].onopen();
+  sockets[1].onmessage({ data: JSON.stringify(fixture()) });
+  assert.equal(reports.length, 1); assert.equal(statuses.at(-1).phase, 'live');
+  assert.equal([...timers.values()][0].delay, 90000);
+  feed.stop(); assert.equal(timers.size, 0);
 });
 
 // Synthetic fixtures only; never a current observed earthquake.

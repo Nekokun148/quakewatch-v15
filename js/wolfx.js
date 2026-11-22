@@ -54,7 +54,7 @@ export function createWolfxFeed({ environment = window, onData = () => {}, onSta
   const clear = () => { environment.clearTimeout(retry); environment.clearTimeout(watchdog); };
   function connect() {
     if (!enabled || socket) return;
-    status('loading', '接続中（YDITS障害時の代替）');
+    status('loading', '優先接続中（速報は受信後すぐ反映）');
     let ws;
     const current = () => enabled && socket === ws;
     const fail = () => {
@@ -68,7 +68,7 @@ export function createWolfxFeed({ environment = window, onData = () => {}, onSta
     const watch = delay => { environment.clearTimeout(watchdog); watchdog = environment.setTimeout(fail, delay); };
     try { ws = new environment.WebSocket(WOLFX_EEW_SOCKET); socket = ws; } catch { socket = ws; fail(); return; }
     watch(10000);
-    ws.onopen = () => { if (!current()) return; watch(90000); status('connected', '速報待機'); try { ws.send('query_jmaeew'); } catch { fail(); } };
+    ws.onopen = () => { if (!current()) return; watch(10000); status('connected', '優先接続・受信確認中'); try { ws.send('query_jmaeew'); } catch { fail(); } };
     ws.onmessage = event => {
       if (!current()) return;
       let data;
@@ -78,7 +78,7 @@ export function createWolfxFeed({ environment = window, onData = () => {}, onSta
         const timestamp = typeof data.timestamp === 'number' ||
           (typeof data.timestamp === 'string' && /^\d+$/.test(data.timestamp)) ? Number(data.timestamp) : NaN;
         if (!Number.isSafeInteger(timestamp) || Math.abs(now() - timestamp) > 90000) return;
-        failures = 0; watch(90000); status('live', '接続確認受信・速報待機（YDITS障害時の代替）');
+        failures = 0; watch(90000); status('live', '優先接続・速報待機（受信後すぐ反映）');
         if (data.type === 'heartbeat') { try { ws.send('ping'); } catch { fail(); } }
         return;
       }
@@ -98,6 +98,6 @@ export function createWolfxFeed({ environment = window, onData = () => {}, onSta
   }
   return {
     start() { if (enabled) return; enabled = true; failures = 0; connect(); },
-    stop() { enabled = false; clear(); const old = socket; socket = null; try { old?.close(); } catch {} status('waiting', '待機（YDITS優先）'); }
+    stop() { enabled = false; clear(); const old = socket; socket = null; try { old?.close(); } catch {} status('waiting', '停止中'); }
   };
 }

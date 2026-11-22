@@ -1087,7 +1087,12 @@ $('readLatest').addEventListener('click', () => {
   }
 });
 
-$('reconnect').addEventListener('click', () => { wolfxActive = false; wolfxFeed.stop(); yditsFeed.stop(); void yditsFeed.start(); void strongMotion.tick(); });
+$('reconnect').addEventListener('click', () => {
+  if (!dmdataActive && !sharedActive) {
+    wolfxActive = false; wolfxFeed.stop(); yditsFeed.stop(); resumeWolfx();
+  }
+  void strongMotion.tick();
+});
 $('alarmToggle').addEventListener('change', async () => {
   if ($('alarmToggle').checked) await alarm.enable();
   else {
@@ -1253,30 +1258,39 @@ if (autoLocation) locationControl.start();
 const adaptYdits = createYditsEEWAdapter();
 let dmdataActive = false;
 let sharedActive = false;
-let wolfxActive = false;
-let wolfxStatus = 'Wolfx / 接続準備';
+let wolfxActive = true;
+function resumeWolfx() {
+  wolfxActive = true;
+  yditsFeed.stop();
+  wolfxFeed.start();
+}
 const wolfxFeed = createWolfxFeed({
-  onData(report, options) { if (wolfxActive) onData(report, options); },
+  onData(report, options) {
+    if (dmdataActive || sharedActive) return;
+    // The first valid report after recovery must reach the UI in this same callback.
+    wolfxActive = true; yditsFeed.stop(); onData(report, options);
+  },
   onStatus(info) {
-    wolfxStatus = info.text;
     $('wolfxFeedStatus').textContent = info.text;
     $('wolfxFeedStatus').dataset.phase = info.phase;
     document.body.dataset.qwWolfx = info.phase;
-    if (wolfxActive) { $('status').textContent = info.text; updateDiagnostics(); }
+    if (dmdataActive || sharedActive) return;
+    if (info.phase === 'live') { wolfxActive = true; yditsFeed.stop(); }
+    if (wolfxActive || info.phase === 'error') $('status').textContent = info.text;
+    if (info.phase === 'error') { wolfxActive = false; void yditsFeed.start(); }
+    updateDiagnostics();
   }
 });
 const yditsFeed = createYditsFeed({
   onData(snapshot) {
-    if (dmdataActive || sharedActive) return;
+    if (dmdataActive || sharedActive || wolfxActive) return;
     document.body.dataset.qwYditsActive = String(snapshot.active);
     const report = adaptYdits(snapshot);
     if (report) onData(report, { silent: snapshot.stale || snapshot.training });
   },
   onStatus(info) {
     if (dmdataActive || sharedActive) return;
-    if (info.phase === 'live') { wolfxActive = false; wolfxFeed.stop(); }
-    if (info.phase === 'error' && info.server === 3 && !wolfxActive) { wolfxActive = true; wolfxFeed.start(); }
-    $('status').textContent = wolfxActive ? wolfxStatus : info.text;
+    if (!wolfxActive) $('status').textContent = info.text;
     $('yditsFeedStatus').textContent = info.text;
     $('yditsFeedStatus').dataset.phase = info.phase;
     document.body.dataset.qwYdits = info.phase;
@@ -1284,7 +1298,7 @@ const yditsFeed = createYditsFeed({
     updateDiagnostics();
   }
 });
-void yditsFeed.start();
+wolfxFeed.start();
 const observationFeed = createObservationFeed({
   onHistory(reports) {
     jmaHistory = reports;
@@ -1307,7 +1321,7 @@ mountDmdata({
     } else if (['error', 'off'].includes(info.phase) && dmdataActive) {
       dmdataActive = false;
       if (sharedActive) $('status').textContent = $('dmdataSharedStatus').textContent;
-      else void yditsFeed.start();
+      else resumeWolfx();
     }
     document.body.dataset.qwDmdata = info.phase; updateDiagnostics();
   }
@@ -1319,10 +1333,11 @@ const sharedFeed = createSharedDmdataFeed({
   onStatus(info) {
     $('dmdataSharedStatus').textContent = info.text;
     document.body.dataset.qwDmdataShared = info.phase;
+    const wasSharedActive = sharedActive;
     sharedActive = info.phase === 'live';
     if (dmdataActive) return;
     if (sharedActive) { wolfxActive = false; wolfxFeed.stop(); yditsFeed.stop(); $('status').textContent = info.text; }
-    else void yditsFeed.start();
+    else if (wasSharedActive) resumeWolfx();
   }
 });
 function applySharedReport(report, options) {

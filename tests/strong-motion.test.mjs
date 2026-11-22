@@ -218,7 +218,22 @@ test('production app connects the monitor on page startup without an audio or lo
   const app = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
   assert.match(app, /selectMonitorMetric\('intensity'\);/);
   assert.ok(app.indexOf("selectMonitorMetric('intensity');") < app.indexOf('if (autoLocation)'));
-  assert.match(app, /\$\('reconnect'\)\.addEventListener\('click', [^\n]*strongMotion\.tick\(\)/);
+  const { default: vm } = await import('node:vm');
+  let reconnect, ticks = 0, starts = 0, stops = 0;
+  const context = vm.createContext({
+    $: () => ({ addEventListener(_type, callback) { reconnect = callback; } }),
+    dmdataActive: false, sharedActive: false, wolfxActive: false,
+    wolfxFeed: { stop() { stops++; } }, yditsFeed: { stop() { stops++; } },
+    resumeWolfx() { starts++; }, strongMotion: { tick() { ticks++; } }
+  });
+  const start = app.indexOf("$('reconnect').addEventListener");
+  const handler = app.slice(start, app.indexOf('\n});', start) + 4);
+  vm.runInContext(handler, context);
+  reconnect(); assert.equal(ticks, 1); assert.equal(starts, 1); assert.equal(stops, 2);
+  context.dmdataActive = true;
+  reconnect(); assert.equal(ticks, 2); assert.equal(starts, 1); assert.equal(stops, 2);
+  context.dmdataActive = false; context.sharedActive = true;
+  reconnect(); assert.equal(ticks, 3); assert.equal(starts, 1); assert.equal(stops, 2);
 });
 
 test('stale frames show delayed status instead of being labelled live', async () => {

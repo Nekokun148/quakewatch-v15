@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="app-brand">
       <h1>QuakeWatch ver15</h1>
-      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.82</span>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.83</span>
       <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
     </div>
     <div class="header-tools">
@@ -30,7 +30,7 @@
     <p id="status">接続準備中…</p>
     <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
     <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.82 / 更新日 2026-11-22</p>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.83 / 更新日 2026-11-22</p>
       <div class="alarm-control">
         <div class="alarm-actions">
           <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
@@ -172,10 +172,10 @@
       </section>
 
       <section class="card">
-        <h2>YDITS 緊急地震速報</h2>
-        <p id="yditsFeedStatus" class="muted" role="status">サーバー1へ接続準備中</p>
-        <p id="wolfxFeedStatus" class="muted" role="status">Wolfx / 待機（YDITS優先・障害時のみ代替）</p>
-        <p class="muted"><a href="https://wolfx.jp/docs/open-api/" target="_blank" rel="noopener noreferrer">Wolfx</a>：非公式の参考情報・YDITS障害時の代替</p>
+        <h2>緊急地震速報の受信先</h2>
+        <p id="wolfxFeedStatus" class="muted" role="status">Wolfx / 優先接続準備中</p>
+        <p id="yditsFeedStatus" class="muted" role="status">YDITS / 待機（Wolfx接続失敗時にサーバー1から接続）</p>
+        <p class="muted"><a href="https://wolfx.jp/docs/open-api/" target="_blank" rel="noopener noreferrer">Wolfx</a>：非公式の参考情報・WebSocketで優先受信し、受信後すぐ反映。Wolfx接続失敗時はYDITSのサーバー1→2→3、Wolfx復旧後は優先受信に戻ります。個人のDMDATA接続中はDMDATAを優先します。</p>
       </section>
       </details>
 
@@ -246,7 +246,7 @@
       <section class="card small">
         <h2>データ経路</h2>
         <ul>
-          <li>YDITS API 緊急地震速報（サーバー1優先）</li>
+          <li>Wolfx WebSocket 緊急地震速報（優先・受信後すぐ反映）／接続失敗時はYDITS（サーバー1→2→3）</li>
           <li>気象庁 地震情報</li>
           <li>気象庁 観測震度・観測点座標</li>
           <li>防災科研 強震モニタ公式画像</li>
