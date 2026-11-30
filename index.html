@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="app-brand">
       <h1>QuakeWatch ver15</h1>
-      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.87</span>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.88</span>
       <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
     </div>
     <div class="header-tools">
@@ -31,7 +31,7 @@
     <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
     <p id="settingsResumeNotice" class="settings-resume" role="status" hidden>保存した音声ON設定があります。<button id="settingsResumeAudio" type="button">音声ONを復元</button></p>
     <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.87 / 更新日 2026-11-30</p>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.88 / 更新日 2026-11-30</p>
       <div class="settings-save">
         <button id="settingsSave" type="button">設定を保存</button>
         <button id="settingsClear" type="button">保存した設定を削除</button>
@@ -148,6 +148,7 @@
         <div id="map" aria-label="日本全国のリアルタイム震度・最大加速度・地震情報の統合地図"></div>
         <a id="tsunamiBanner" class="tsunami-banner" href="#tsunamiCard" data-level="unknown" hidden aria-live="polite">
           <strong id="tsunamiBannerTitle">津波情報</strong><span id="tsunamiBannerDetail"></span>
+          <span id="tsunamiMapKey" class="tsunami-map-key" hidden><i data-level="major_warning">━ 大津波警報</i><i data-level="warning">━ 警報</i><i data-level="advisory">━ 注意報</i><i data-level="forecast">━ 予報</i><i class="coast-unverified">┅ 現況未確認</i></span>
         </a>
         <div id="wavePrediction" class="wave-prediction" hidden aria-label="P波・S波の簡易到達予測"></div>
         <img id="monitorScale" class="monitor-scale" alt="防災科研公式の観測指標スケール" width="55" height="301" hidden>
@@ -160,6 +161,7 @@
         <strong id="tsunamiTitle" role="status">発表状況を確認中</strong>
         <p id="tsunamiReportTime" class="muted">発表時刻：未確認</p>
         <p id="tsunamiValidity" class="muted">未取得は津波なし・解除を意味しません。</p>
+        <p id="tsunamiMapStatus" class="muted" role="status">発表対象の沿岸線を地図に表示します。</p>
         <ul id="tsunamiAreas" class="tsunami-areas"></ul>
         <details><summary>気象庁の発表文</summary><p id="tsunamiOfficialText" class="hazard-text"></p></details>
         <p id="tsunamiFeedStatus" class="muted" role="status">津波情報を取得準備中</p>

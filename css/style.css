@@ -863,3 +863,10 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
 }
 
 #monitorStatus[data-phase="maintenance"] { color: #ffd38a; font-weight: 700; }
+
+.tsunami-map-key { display: flex !important; flex-wrap: wrap; gap: 3px 10px; }
+.tsunami-map-key[hidden] { display: none !important; }
+.tsunami-map-key i { color: var(--hazard-color); font-style: normal; font-size: 10px; }
+.tsunami-map-key .coast-unverified { color: #a3b4c9; }
+.tsunami-map-key:not([data-verified="false"]) .coast-unverified { display: none; }
+.tsunami-map-key[data-verified="false"] i:not(.coast-unverified) { display: none; }

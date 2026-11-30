@@ -148,3 +148,16 @@ The client checks the provider's trust deadline locally, preserves qualitative
 forecast height and arrival wording, and distinguishes loss of verification
 from official clearance. Forecast values are not observed tsunami heights.
 Source links and issue times are displayed in the application.
+
+
+## Tsunami forecast coastlines (v15.0.88)
+
+Source: Japan Meteorological Agency, tsunami forecast area coastline GeoJSON:
+https://www.jma.go.jp/bosai/common/const/geojson/tsunami.json
+Retrieved 2026-11-30. Stored without geometry edits as data/tsunami-coasts.geojson.
+SHA-256: 1acde2b6c6a43843fe171781e8126a8db82ef2dd42a2187db66a3a708fab1dc3
+Contains 66 MultiLineString features keyed by official tsunami area code.
+The app applies its own severity colors to received JMA/Wolfx area codes; this
+colored map is a QuakeWatch visualization, not a JMA-authored map or inundation estimate.
+Terms: https://www.jma.go.jp/jma/kishou/info/coment.html
+Area explanation: https://www.jma.go.jp/jma/kishou/know/jishin/joho/tsunami-yohoku.html

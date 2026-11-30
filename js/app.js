@@ -9,6 +9,7 @@ import { renderObservationRegions } from './observation-ui.js';
 import { createStrongMotionController } from './strong-motion.js';
 import { createSettingsStore, mountSettingsControls } from './settings.js';
 import { mountHazards } from './hazards-ui.js';
+import { createTsunamiMap } from './tsunami-map.js';
 import { createAlarmController, createAlarmAnnouncer } from './alarm.js';
 import { createEEWTracker, eewInfo, meetsAlarmThreshold } from './eew.js';
 import { mountDmdata } from './dmdata-ui.js';
@@ -1256,7 +1257,19 @@ settingsControls = mountSettingsControls({
 });
 let tremLayer;
 let distantLayer;
+const tsunamiMap = createTsunamiMap({
+  getMap: () => state.leafletMap, getLeaflet: () => window.L, document,
+  onStatus(phase, text, count, verified = false) {
+    $('tsunamiMapStatus').textContent = text;
+    $('tsunamiMapStatus').dataset.phase = phase;
+    $('tsunamiMapKey').hidden = !count;
+    $('tsunamiMapKey').dataset.verified = String(verified);
+    document.body.dataset.qwTsunamiCoasts = String(count);
+    document.body.dataset.qwTsunamiCoastPhase = phase;
+  }
+});
 const hazards = mountHazards({
+  onTsunamiChange: view => { void tsunamiMap.update(view); },
   onDistantChange() { distantLayer?.clearLayers(); },
   onFocusDistant(report) {
     const map = state.leafletMap, L = window.L;
