@@ -27,6 +27,7 @@ export function tsunamiSnapshot(data) {
         || !['VTSE41', 'VTSE42'].includes(raw.product)
         || !['issued', 'corrected', 'cancelled'].includes(raw.status) || !text(raw.id, 256)) throw new Error('Tsunami report');
     report = { id: text(raw.id, 256), time: raw.time, status: raw.status,
+      eventIds: Array.isArray(raw.eventIds) ? [...new Set(raw.eventIds.filter(id => typeof id === 'string' && id.length <= 256))].slice(0, 100) : [],
       product: raw.product, validUntil: hazardTime(raw.validUntil), title: text(raw.title, 160) };
   }
   if (['active', 'forecast_only', 'cleared', 'none_reported'].includes(data.status) && !report) throw new Error('Tsunami report missing');
@@ -43,7 +44,8 @@ export function tsunamiSnapshot(data) {
   if ((data.status === 'active' && rank < 2) || (data.status === 'forecast_only' && rank !== 1)
       || (['cleared', 'none_reported'].includes(data.status) && rank > 0)) throw new Error('Tsunami classification mismatch');
   const comments = data.comments || {};
-  return { status: data.status, trusted: data.trusted, validUntil: hazardTime(data.validUntil), report, areas,
+  return { training: data.test === true || data.isTraining === true || raw?.isTraining === true || ['訓練','試験'].includes(data.Control?.Status),
+    status: data.status, trusted: data.trusted, validUntil: hazardTime(data.validUntil), report, areas,
     text: [...new Set([text(comments.warning), text(comments.forecast), text(comments.note), text(comments.text), text(data.text)].filter(Boolean))].join('\n\n') };
 }
 export function tsunamiView(snapshot, now = Date.now()) {

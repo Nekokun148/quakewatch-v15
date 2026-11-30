@@ -1,12 +1,14 @@
+import { scheduleTsunamiTone } from './tsunami-alarm.js';
 export function createAlarmController({ environment = window, onStatus = () => {}, soundUrl = null } = {}) {
   const Context = environment.AudioContext || environment.webkitAudioContext;
   const supported = typeof Context === 'function';
   let context, active, enabled = false, played = 0, phase = supported ? 'off' : 'unsupported', error = '';
-  let generation = 0;
+  let generation = 0, activeKind = 'eew';
   let buffer = null, loadController = null;
   let assetPhase = soundUrl ? 'unloaded' : 'none', assetWarning = '';
   const report = () => onStatus({ supported, enabled, phase, played, error, assetPhase, assetWarning,
-    source: buffer ? 'file' : 'tone', duration: buffer?.duration || 0 });
+    playingKind: active ? activeKind : null, source: active && activeKind === 'tsunami' ? 'tone' : buffer ? 'file' : 'tone',
+    duration: active && activeKind === 'tsunami' ? 4 : buffer?.duration || 0 });
 
   async function loadSound(episode) {
     loadController?.abort();
@@ -91,11 +93,11 @@ export function createAlarmController({ environment = window, onStatus = () => {
     stop();
   }
 
-  function play({ onComplete = () => {} } = {}) {
+  function play({ onComplete = () => {}, kind = 'eew' } = {}) {
     if (!enabled || context?.state !== 'running') return false;
     stop();
-    const useFile = Boolean(buffer);
-    let tone, gain;
+    const useFile = kind !== 'tsunami' && Boolean(buffer);
+    let tone, gain, duration = 3.2;
     try {
       tone = useFile ? context.createBufferSource() : context.createOscillator();
       gain = context.createGain();
@@ -109,6 +111,8 @@ export function createAlarmController({ environment = window, onStatus = () => {
         gain.gain.linearRampToValueAtTime(0.20, start + Math.min(0.01, buffer.duration / 4));
         gain.gain.setValueAtTime(0.20, start + Math.max(buffer.duration / 2, buffer.duration - 0.02));
         gain.gain.linearRampToValueAtTime(0, start + buffer.duration);
+      } else if (kind === 'tsunami') {
+        duration = scheduleTsunamiTone(tone, gain, start);
       } else {
         tone.type = 'square';
         // Alternating high/low pulses with brief gaps and smooth attack/release.
@@ -123,7 +127,7 @@ export function createAlarmController({ environment = window, onStatus = () => {
           }
         }
       }
-      active = tone;
+      active = tone; activeKind = kind;
       tone.onended = () => {
         tone.disconnect(); gain.disconnect();
         if (active === tone) {
@@ -134,7 +138,7 @@ export function createAlarmController({ environment = window, onStatus = () => {
         }
       };
       tone.start(start);
-      if (!useFile) tone.stop(start + 3.2);
+      if (!useFile) tone.stop(start + duration);
       played++;
       phase = 'playing';
       report();
@@ -147,7 +151,7 @@ export function createAlarmController({ environment = window, onStatus = () => {
         buffer = null;
         assetPhase = 'error';
         assetWarning = '警報音ファイルを再生できません。既存の警報音を使用します。';
-        return play({ onComplete });
+        return play({ onComplete, kind });
       }
       enabled = false;
       phase = 'error';
@@ -161,33 +165,55 @@ export function createAlarmController({ environment = window, onStatus = () => {
 }
 
 export function createAlarmAnnouncer({ alarm, speech }) {
-  let pending = null;
+  let pending = null, deferredText = '', pendingSignal = null, playingSignal = false;
+  function finishSpeech() {
+    const latest = pending; pending = null;
+    if (latest !== null) speech.say(`緊急地震速報です。強い揺れに警戒してください。${latest}`,
+      { interrupt: true, combineOpeningSentences: true });
+    else if (deferredText) speech.say(deferredText, { interrupt: true });
+    deferredText = ''; speech.release();
+  }
+  function playSignal() {
+    if (!pendingSignal?.isCurrent()) { pendingSignal?.onStatus('cancelled'); pendingSignal = null; finishSpeech(); return false; }
+    const item = pendingSignal;
+    playingSignal = true;
+    if (alarm.play({ kind: 'tsunami', onComplete() {
+      playingSignal = false; pendingSignal = null; item.onStatus('complete'); finishSpeech();
+    } })) { speech.hold(); item.onStatus('playing'); return true; }
+    playingSignal = false; pendingSignal = null; item.onStatus('blocked'); finishSpeech(); return false;
+  }
+  function signal({ isCurrent = () => true, onStatus = () => {} } = {}) {
+    if (!isCurrent()) return false;
+    pendingSignal = { isCurrent, onStatus };
+    if (pending !== null || playingSignal) { onStatus('queued'); return true; }
+    return playSignal();
+  }
+  function cancelSignal() {
+    pendingSignal?.onStatus('cancelled'); pendingSignal = null;
+    if (playingSignal) { playingSignal = false; alarm.stop(); finishSpeech(); }
+  }
   function announce(text = '', { sound = false } = {}) {
     if (sound) {
-      speech.hold();
-      pending = text;
+      speech.hold(); pending = text;
+      if (playingSignal) pendingSignal?.onStatus('queued');
+      playingSignal = false;
+      // An EEW sound takes priority; an interrupted tsunami notification is
+      // resumed after the latest EEW sound, before releasing queued speech.
       if (alarm.play({ onComplete() {
-        const latest = pending;
-        pending = null;
-        if (latest !== null) speech.say(`緊急地震速報です。強い揺れに警戒してください。${latest}`,
-          { interrupt: true, combineOpeningSentences: true });
-        speech.release();
+        if (pendingSignal) playSignal(); else finishSpeech();
       } })) return true;
       pending = null;
-      speech.release();
-    } else if (pending !== null) {
-      pending = text;
-      return true;
-    }
+      if (pendingSignal) playSignal(); else speech.release();
+    } else if (pending !== null) { pending = text; return true; }
+    else if (playingSignal) { deferredText = text; return true; }
     return speech.say(text, { interrupt: true });
   }
-  function cancel() {
-    if (pending !== null) {
-      pending = null;
-      speech.stop();
-    }
+  function cancel({ all = false } = {}) {
+    if (pending !== null) { pending = null; speech.stop(); }
+    if (all) { pendingSignal?.onStatus('cancelled'); pendingSignal = null; playingSignal = false; deferredText = ''; }
+    if (playingSignal) return;
     alarm.stop();
-    speech.release();
+    if (pendingSignal) playSignal(); else speech.release();
   }
-  return { announce, cancel };
+  return { announce, cancel, signal, cancelSignal };
 }

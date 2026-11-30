@@ -10,6 +10,7 @@ import { createStrongMotionController } from './strong-motion.js';
 import { createSettingsStore, mountSettingsControls } from './settings.js';
 import { mountHazards } from './hazards-ui.js';
 import { createTsunamiMap } from './tsunami-map.js';
+import { createTsunamiAlarmTracker, tsunamiAlarmEligible } from './tsunami-alarm.js';
 import { createAlarmController, createAlarmAnnouncer } from './alarm.js';
 import { createEEWTracker, eewInfo, meetsAlarmThreshold } from './eew.js';
 import { mountDmdata } from './dmdata-ui.js';
@@ -107,13 +108,14 @@ const alarm = createAlarmController({ soundUrl: new URL('../audio/eew-chime.wav'
   $('alarmSummary').dataset.enabled = String(info.enabled);
   $('alarmStatus').textContent = info.error || ({ off: '警報音 OFF', armed: '警報音 ON', playing: '警報音を再生中', unsupported: '警報音 未対応' })[info.phase];
   if (!info.error && info.supported) {
-    $('alarmStatus').textContent += ' / 自動警報は震度5弱以上';
-    $('alarmStatus').textContent += info.assetWarning ? ` / ${info.assetWarning}`
-      : info.source === 'file' ? ` / 指定MP3・${info.duration.toFixed(1)}秒`
+    $('alarmStatus').textContent += ' / EEWの自動警報は震度5弱以上・津波は警報／大津波警報';
+    $('alarmStatus').textContent += info.playingKind === 'tsunami' ? ' / 津波警報音（緊急警報放送風・4秒）' : info.assetWarning ? ` / ${info.assetWarning}`
+      : info.source === 'file' ? ` / EEW音声ファイル・${info.duration.toFixed(1)}秒`
       : info.assetPhase === 'none' ? ''
-      : info.assetPhase === 'loading' ? ' / MP3読込中（既存音で待機）' : ' / 指定MP3はON時に準備';
+      : info.assetPhase === 'loading' ? ' / EEW音読込中（既存音で待機）' : ' / EEW音はON時に準備';
   }
   document.body.dataset.qwAlarm = info.phase;
+  document.body.dataset.qwAlarmKind = info.playingKind || '';
   document.body.dataset.qwAlarmPlayed = String(info.played);
   document.body.dataset.qwAlarmSource = info.source;
   document.body.dataset.qwAlarmAsset = info.assetPhase;
@@ -1118,7 +1120,7 @@ $('alarmToggle').addEventListener('change', async () => {
   settingsControls?.audioChanged('alarm');
   if ($('alarmToggle').checked) await alarm.enable();
   else {
-    alarmAnnouncer.cancel();
+    alarmAnnouncer.cancel({ all: true });
     alarm.disable();
   }
 });
@@ -1268,8 +1270,24 @@ const tsunamiMap = createTsunamiMap({
     document.body.dataset.qwTsunamiCoastPhase = phase;
   }
 });
+$('tsunamiAlarmStop').addEventListener('click', () => alarmAnnouncer.cancelSignal());
+const receiveTsunamiAlarm = createTsunamiAlarmTracker();
+let latestTsunamiSnapshot = null;
 const hazards = mountHazards({
-  onTsunamiChange: view => { void tsunamiMap.update(view); },
+  onTsunamiChange(view) {
+    void tsunamiMap.update(view);
+    latestTsunamiSnapshot = view.snapshot;
+    if (!tsunamiAlarmEligible(view.snapshot)) alarmAnnouncer.cancelSignal();
+    if (receiveTsunamiAlarm(view.snapshot)) alarmAnnouncer.signal({
+      isCurrent: () => tsunamiAlarmEligible(latestTsunamiSnapshot),
+      onStatus(phase) {
+        $('tsunamiAlarmStatus').dataset.phase = phase;
+        $('tsunamiAlarmStop').disabled = !['playing','queued'].includes(phase);
+        $('tsunamiAlarmStatus').textContent = ({ queued: '津波警報音：緊急地震速報の音が終わり次第再生', playing: '津波警報音：再生中',
+          cancelled: '津波警報音：停止しました。', complete: '津波警報音：再生完了（同じ発表では繰り返しません）', blocked: '津波警報音：OFFまたは再生できません。設定の警報音を確認してください。' })[phase];
+      }
+    });
+  },
   onDistantChange() { distantLayer?.clearLayers(); },
   onFocusDistant(report) {
     const map = state.leafletMap, L = window.L;

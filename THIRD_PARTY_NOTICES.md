@@ -161,3 +161,16 @@ The app applies its own severity colors to received JMA/Wolfx area codes; this
 colored map is a QuakeWatch visualization, not a JMA-authored map or inundation estimate.
 Terms: https://www.jma.go.jp/jma/kishou/info/coment.html
 Area explanation: https://www.jma.go.jp/jma/kishou/know/jishin/joho/tsunami-yohoku.html
+
+
+## Synthesized tsunami warning notification (v15.0.89)
+
+The tsunami notification is synthesized with Web Audio sine oscillations at
+640 and 1024 Hz, switching at 64 steps/second for four seconds. It references
+EWBS timbre; no broadcaster's recording or sampled audio is included. It is
+not a complete official receiver-activation signal and encodes no area or date.
+Technical reference: Institute of Electronics, Information and Communication
+Engineers, Knowledge Base, https://www.ieice-hbkb.org/files/05/05gun_08hen_02.pdf
+Background: JMA https://www.jma.go.jp/jma/kishou/know/faq/faq26.html
+Automatic playback uses current trusted warning areas from the existing Wolfx
+snapshot with client-side expiry, freshness and duplicate guards.
