@@ -177,7 +177,8 @@ export function jmaQuakeHistory(list) {
   });
 }
 
-export function createObservationFeed({ fetcher = fetch, onData = () => {}, onStatus = () => {}, onHistory = () => {} } = {}) {
+export function createObservationFeed({ fetcher = fetch, onData = () => {}, onStatus = () => {}, onHistory = () => {},
+  onBulletins = () => {}, onListError = () => {} } = {}) {
   let busy = false;
   let lastFile = '';
   let initialized = false;
@@ -185,11 +186,14 @@ export function createObservationFeed({ fetcher = fetch, onData = () => {}, onSt
     if (busy) return;
     busy = true;
     onStatus('loading', '観測震度を取得中');
+    let listReady = false;
     try {
       const listResponse = await fetcher(JMA_QUAKE_BASE + 'list.json', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
       if (!listResponse.ok) throw new Error('list');
       const list = await listResponse.json();
       if (!Array.isArray(list)) throw new Error('format');
+      listReady = true;
+      onBulletins(list);
       onHistory(jmaQuakeHistory(list));
       const item = list.filter(entry => entry.ttl === '震源・震度情報' && entry.ift !== '取消' && /^\d+_\d+_VXSE[\w]+_\d+\.json$/.test(entry.json || ''))
         .sort((a, b) => parseReportTime(b.rdt) - parseReportTime(a.rdt))[0];
@@ -205,6 +209,7 @@ export function createObservationFeed({ fetcher = fetch, onData = () => {}, onSt
       initialized = true;
       onStatus('ready', '気象庁 観測震度');
     } catch {
+      if (!listReady) onListError();
       onStatus('error', '観測震度の取得に失敗・再試行待ち');
     } finally {
       busy = false;

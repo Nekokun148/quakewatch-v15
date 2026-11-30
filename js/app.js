@@ -8,6 +8,7 @@ import { observationCircle, measuredPoints, selectObservationReport, acceptsQuak
 import { renderObservationRegions } from './observation-ui.js';
 import { createStrongMotionController } from './strong-motion.js';
 import { createSettingsStore, mountSettingsControls } from './settings.js';
+import { mountHazards } from './hazards-ui.js';
 import { createAlarmController, createAlarmAnnouncer } from './alarm.js';
 import { createEEWTracker, eewInfo, meetsAlarmThreshold } from './eew.js';
 import { mountDmdata } from './dmdata-ui.js';
@@ -1254,6 +1255,21 @@ settingsControls = mountSettingsControls({
   }
 });
 let tremLayer;
+let distantLayer;
+const hazards = mountHazards({
+  onDistantChange() { distantLayer?.clearLayers(); },
+  onFocusDistant(report) {
+    const map = state.leafletMap, L = window.L;
+    if (!map || !L) { showToast('遠地震源の地図表示には通常の地図表示が必要です。発表内容は遠地地震欄で確認できます。'); return; }
+    distantLayer ||= L.layerGroup().addTo(map);
+    distantLayer.clearLayers();
+    L.marker([report.position.lat, report.position.lng], {
+      title: `遠地地震：${report.name}`,
+      icon: L.divIcon({ className: '', html: '<span class="quake-cross-icon" aria-hidden="true"></span>', iconSize: [20,20], iconAnchor: [10,10] })
+    }).bindTooltip(escapeHtml(`遠地地震：${report.name} / 発表 ${displayObservationTime(report.issued)}`)).addTo(distantLayer);
+    preserveMapView = true; map.setMaxBounds(null); map.setView([report.position.lat, report.position.lng], 3);
+  }
+});
 const tremCircles = new Map();
 mountTrem({
   onFrame(frame) {
@@ -1338,6 +1354,8 @@ const yditsFeed = createYditsFeed({
 });
 wolfxFeed.start();
 const observationFeed = createObservationFeed({
+  onBulletins: list => { void hazards.updateDistant(list); },
+  onListError: () => hazards.distantUnavailable(),
   onHistory(reports) {
     jmaHistory = reports;
     renderQuakeHistory();

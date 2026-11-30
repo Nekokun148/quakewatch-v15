@@ -137,3 +137,14 @@ The author, source URL, license, and redistribution conditions are not verified.
 No license or attribution requirement is inferred from the filename. The map
 metadata MIT license above does not cover this audio. Verify the audio's terms
 before redistributing the asset. The MP3 has not been uploaded with this release.
+
+
+## Distant earthquake and tsunami information (v15.0.87)
+
+Distant earthquake bulletins originate from JMA's public earthquake JSON feed.
+Tsunami forecast/warning snapshots originate from JMA and are delivered through
+Wolfx: https://wolfx.jp/docs/open-api/ and https://wolfx.jp/docs/websocket .
+The client checks the provider's trust deadline locally, preserves qualitative
+forecast height and arrival wording, and distinguishes loss of verification
+from official clearance. Forecast values are not observed tsunami heights.
+Source links and issue times are displayed in the application.
