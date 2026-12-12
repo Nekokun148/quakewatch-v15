@@ -27,9 +27,9 @@ for(const level of ['major_warning','warning','advisory','forecast']) {
     assert.deepEqual(plan.missing,[]);
   });
 }
-test('expired or untrusted forecasts retain only a grey dashed reference; clearance and cancellation remove it',()=>{
+test('expired forecasts are removed; untrusted unexpired references remain distinct from clearance',()=>{
   const s=snapshot();let p=tsunamiCoastPlan(s,index,now+90000);
-  assert.equal(p.verified,false);assert.equal(p.lines.length,1);assert.equal(p.lines[0].color,TSUNAMI_COAST_COLORS.unknown);assert.equal(p.lines[0].dashed,true);
+  assert.equal(p.verified,false);assert.deepEqual(p.lines,[]);assert.deepEqual(p.missing,[]);
   s.trusted=false;assert.equal(tsunamiCoastPlan(s,index,now).lines[0].dashed,true);
   s.report.status='cancelled';assert.equal(tsunamiCoastPlan(s,index,now).lines.length,0);
   for(const status of ['cleared','none_reported'])assert.equal(tsunamiCoastPlan({...s,status},index,now).lines.length,0);
@@ -54,15 +54,15 @@ function harness(fetcher=async()=>({ok:true,json:async()=>data})) {
     fetcher:(...args)=>{requests.push(args);return fetcher(...args)},onStatus:(...args)=>statuses.push(args)});
   return {controller,layers,statuses,requests,group,pane,setClock:value=>clock=value};
 }
-test('renderer reuses geometry, escapes names, uses its own pane and recolors immediately on expiry',async()=>{
+test('renderer reuses geometry and removes it immediately on expiry without changing other map layers',async()=>{
   const h=harness(),s=snapshot(),view=tsunamiView(s,now);await h.controller.update(view);
   assert.equal(h.requests.length,1);assert.equal(h.requests[0][0],'data/tsunami-coasts.geojson');assert.equal(h.group.items.length,2);
   assert.equal(h.pane.style.zIndex,'460');assert.equal(h.group.items[1].options.renderer,h.group.items[0].options.renderer);
   assert.ok(h.group.items[1].tooltip.textContent.includes('<img'));assert.ok(h.group.items[1].tooltip.textContent.includes('高い'));
   const count=h.layers.length;await h.controller.update(view);assert.equal(h.layers.length,count);assert.equal(h.requests.length,1);
   h.setClock(now+90001);await h.controller.update(tsunamiView(s,now+90001));
-  assert.equal(h.group.items[1].options.style.color,TSUNAMI_COAST_COLORS.unknown);assert.equal(h.group.items[1].options.style.dashArray,'7 7');
-  assert.equal(h.statuses.at(-1)[0],'unverified');assert.match(h.group.items[1].tooltip.textContent,/現況未確認/);
+  assert.equal(h.group.items.length,0);assert.equal(h.statuses.at(-1)[0],'expired');
+  assert.match(h.statuses.at(-1)[1],/非表示.*解除ではありません/);assert.equal(h.requests.length,1);
 });
 test('late geometry cannot restore cleared lines or draw an expired lease as a live warning',async()=>{
   let release;const pending=new Promise(done=>release=done);const h=harness(()=>pending);
@@ -70,10 +70,17 @@ test('late geometry cannot restore cleared lines or draw an expired lease as a l
   await h.controller.update(tsunamiView({...s,status:'cleared',areas:[]},now));release({ok:true,json:async()=>data});await first;
   assert.equal(h.group.items.length,0);assert.equal(h.requests.length,1);
   const h2=harness();h2.setClock(now+90001);await h2.controller.update(tsunamiView(s,now));
-  assert.equal(h2.group.items[1].options.style.color,TSUNAMI_COAST_COLORS.unknown);
+  assert.equal(h2.group.items.length,0);assert.equal(h2.requests.length,0);assert.equal(h2.statuses.at(-1)[0],'expired');
 });
 test('download failure stays explicit and can recover on a subsequent update',async()=>{
   let failed=true;const h=harness(async()=>({ok:!failed,json:async()=>data}));const view=tsunamiView(snapshot(),now);
   await h.controller.update(view);assert.equal(h.statuses.at(-1)[0],'error');assert.equal(h.group.items.length,0);
   failed=false;await h.controller.update(view);assert.equal(h.statuses.at(-1)[0],'ready');assert.equal(h.group.items.length,2);
+});
+
+test('an in-flight coastline download cannot restore lines after the trust deadline',async()=>{
+  let release;const h=harness(()=>new Promise(done=>{release=done})),s=snapshot();
+  const pending=h.controller.update(tsunamiView(s,now));h.setClock(now+90000);
+  release({ok:true,json:async()=>data});await pending;
+  assert.equal(h.group.items.length,0);assert.equal(h.statuses.at(-1)[0],'expired');
 });

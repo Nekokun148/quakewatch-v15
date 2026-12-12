@@ -19,19 +19,24 @@ export function mountHazards({ environment = window, document = environment.docu
       const snapshot = view.snapshot;
       onTsunamiChange(view);
       $('tsunamiCard').dataset.level = view.level;
+      $('tsunamiCard').dataset.expired = String(view.expired);
       $('tsunamiBanner').dataset.level = view.level;
       document.body.dataset.qwTsunami = view.state;
       document.body.dataset.qwTsunamiVerified = String(view.verified);
       write('tsunamiTitle', view.label); write('tsunamiBannerTitle', view.label);
-      const issued = snapshot?.report ? `発表：${displayObservationTime(snapshot.report.time)} JST` : '発表時刻：未確認';
-      write('tsunamiReportTime', issued);
+      const issued = !view.expired && snapshot?.report ? `発表：${displayObservationTime(snapshot.report.time)} JST` : '発表時刻：未確認';
+      write('tsunamiReportTime', view.expired ? '' : issued);
+      $('tsunamiReportTime').hidden = view.expired;
+      $('tsunamiOfficialDetails').hidden = view.expired;
+      if (view.expired) $('tsunamiOfficialDetails').open = false;
       write('tsunamiValidity', view.verified
         ? `配信の信頼期限内（${displayObservationTime(new Date(snapshot.validUntil).toISOString())} JSTまで）`
-        : '表示内容は最終受信情報です。現在の有効性は未確認です。');
+        : view.expired ? '期限切れの詳細は非表示です。現在の発表状況は公式情報で確認してください。'
+          : '表示内容は最終受信情報です。現在の有効性は未確認です。');
       write('tsunamiBannerDetail', view.verified
         ? `${snapshot.areas.filter(area => TSUNAMI_LEVELS[area.level].rank > 0).length}区域 ／ ${issued}`
         : snapshot ? '最終受信情報・現況未確認。公式の津波情報を確認してください。' : '津波の発表状況を確認しています。');
-      const rows = (snapshot?.areas || []).map(area => {
+      const rows = (view.expired ? [] : snapshot?.areas || []).map(area => {
         const row = document.createElement('li'); row.dataset.level = view.verified ? area.level : 'unknown';
         row.appendChild(node('strong', `${area.name}：${TSUNAMI_LEVELS[area.level].label}`));
         if (TSUNAMI_LEVELS[area.level].rank > 0) {
@@ -43,8 +48,8 @@ export function mountHazards({ environment = window, document = environment.docu
         return row;
       });
       $('tsunamiAreas').replaceChildren(...rows);
-      write('tsunamiOfficialText', snapshot?.text || '発表文をまだ確認できません。');
-      $('tsunamiBanner').hidden = !snapshot;
+      write('tsunamiOfficialText', view.expired ? '' : snapshot?.text || '発表文をまだ確認できません。');
+      $('tsunamiBanner').hidden = !snapshot || view.expired;
     }
   });
   const distantFeed = createDistantFeed({ fetcher,

@@ -870,3 +870,11 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
 .tsunami-map-key .coast-unverified { color: #a3b4c9; }
 .tsunami-map-key:not([data-verified="false"]) .coast-unverified { display: none; }
 .tsunami-map-key[data-verified="false"] i:not(.coast-unverified) { display: none; }
+
+#tsunamiCard[data-expired="true"] .tsunami-sound-note,
+#tsunamiCard[data-expired="true"] .tsunami-source-note,
+#tsunamiCard[data-expired="true"] #tsunamiAlarmStatus,
+#tsunamiCard[data-expired="true"] #tsunamiAlarmStop,
+#tsunamiCard[data-expired="true"] #tsunamiMapStatus,
+#tsunamiCard[data-expired="true"] #tsunamiFeedStatus { display: none; }
+#tsunamiCard[data-expired="true"] #tsunamiTitle { font-size: 14px; }

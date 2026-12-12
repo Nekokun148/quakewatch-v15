@@ -18,7 +18,7 @@ export function indexTsunamiCoasts(data) {
 }
 export function tsunamiCoastPlan(snapshot, index, now = Date.now()) {
   const view = tsunamiView(snapshot, now), lines = [], missing = [];
-  if (!snapshot || snapshot.report?.status === 'cancelled' || ['cleared', 'none_reported'].includes(snapshot.status)) return { lines, missing, verified: view.verified };
+  if (view.expired || !snapshot || snapshot.report?.status === 'cancelled' || ['cleared', 'none_reported'].includes(snapshot.status)) return { lines, missing, verified: view.verified };
   for (const area of snapshot.areas) {
     if (!TSUNAMI_LEVELS[area.level]?.rank) continue;
     const feature = index.get(area.code);
@@ -31,7 +31,12 @@ export function tsunamiCoastPlan(snapshot, index, now = Date.now()) {
 export function createTsunamiMap({ getMap, getLeaflet, document, fetcher = fetch, now = () => Date.now(), onStatus = () => {} }) {
   let snapshot = null, index, loading, group, renderer, attachedMap, renderKey = '';
   function clear() { group?.clearLayers(); renderKey = ''; }
+  function hideExpired() {
+    if (!tsunamiView(snapshot, now()).expired) return false;
+    clear(); onStatus('expired', '有効期限が切れたため沿岸線を非表示にしました（解除ではありません）。', 0); return true;
+  }
   function draw() {
+    if (hideExpired()) return;
     const map = getMap(), L = getLeaflet();
     if (!map || !L) { clear(); onStatus('unavailable', '沿岸線の表示には通常の地図表示が必要です。対象区域は一覧で確認してください。', 0); return; }
     if (!index) return;
@@ -64,6 +69,7 @@ export function createTsunamiMap({ getMap, getLeaflet, document, fetcher = fetch
   }
   async function update(view) {
     snapshot = view.snapshot;
+    if (hideExpired()) return;
     // Clear immediately on official clearance, including while the geometry file is still loading.
     if (!snapshot || snapshot.report?.status === 'cancelled' || ['cleared','none_reported'].includes(snapshot.status)) { clear(); onStatus('empty', '対象沿岸の線は表示していません。発表状況は上の情報で確認してください。', 0); return; }
     if (!index) {

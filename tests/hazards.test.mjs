@@ -103,3 +103,13 @@ test('existing observation list is shared with distant updates without extra lis
 test('an invalid bulletin validity deadline cannot be silently ignored',()=>{
   const data=raw();data.report.validUntil='invalid';assert.throws(()=>tsunamiSnapshot(data));
 });
+
+test('lease expiry, bulletin expiry and upstream expired status request hiding without implying official clearance',()=>{
+  const s=tsunamiSnapshot(raw());assert.equal(tsunamiView(s,now+89999).expired,false);
+  for(const [value,at] of [[s,now+90000],[{...s,report:{...s.report,validUntil:now+5000}},now+5000],[{...s,status:'expired'},now]]) {
+    const view=tsunamiView(value,at);assert.equal(view.expired,true);assert.equal(view.state,'expired');
+    assert.equal(view.verified,false);assert.match(view.label,/期限切れ.*解除ではありません/);
+  }
+  assert.equal(tsunamiView({...s,trusted:false},now).expired,false);
+  assert.equal(tsunamiView(null,now).expired,false);
+});

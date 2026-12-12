@@ -49,18 +49,20 @@ export function tsunamiSnapshot(data) {
     text: [...new Set([text(comments.warning), text(comments.forecast), text(comments.note), text(comments.text), text(data.text)].filter(Boolean))].join('\n\n') };
 }
 export function tsunamiView(snapshot, now = Date.now()) {
-  if (!snapshot) return { state: 'unknown', verified: false, level: 'unknown', label: '津波情報を取得中', snapshot: null };
-  const verified = Boolean(snapshot.trusted && snapshot.validUntil > now && snapshot.report
+  if (!snapshot) return { state: 'unknown', verified: false, level: 'unknown', label: '津波情報を取得中', expired: false, snapshot: null };
+  const expired = snapshot.status === 'expired' || Boolean((snapshot.validUntil && snapshot.validUntil <= now)
+    || (snapshot.report?.validUntil && snapshot.report.validUntil <= now));
+  const verified = Boolean(!expired && snapshot.trusted && snapshot.validUntil > now && snapshot.report
     && hazardTime(snapshot.report.time) <= now + 10000 && snapshot.report.status !== 'cancelled'
     && (!snapshot.report.validUntil || snapshot.report.validUntil > now)
     && !['unknown', 'uninitialized', 'expired'].includes(snapshot.status));
-  if (!verified) return { state: snapshot.status === 'expired' ? 'expired' : 'unknown', verified: false,
+  if (!verified) return { state: expired ? 'expired' : 'unknown', expired, verified: false,
     level: 'unknown', label: snapshot.report?.status === 'cancelled' ? '津波情報の取消・現況を確認してください'
-      : snapshot.status === 'expired' || (snapshot.validUntil && snapshot.validUntil <= now)
+      : expired
         ? '津波情報の期限切れ・現況未確認（解除ではありません）' : '津波の発表状況を確認できません', snapshot };
   const level = snapshot.status === 'active' || snapshot.status === 'forecast_only' ? snapshot.areas[0].level
     : snapshot.status === 'cleared' ? 'cleared' : 'none';
-  return { state: snapshot.status, verified: true, level,
+  return { state: snapshot.status, expired: false, verified: true, level,
     label: level === 'cleared' ? '津波警報・注意報 解除（公式発表）'
       : level === 'none' ? '津波なし（公式発表）' : TSUNAMI_LEVELS[level].label, snapshot };
 }
