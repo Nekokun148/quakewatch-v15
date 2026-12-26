@@ -44,6 +44,13 @@ test('shared warnings omit magnitude and depth and do not forward raw envelopes,
   data.body.isWarning = false; assert.equal(await sharedTelegram(envelope(data), now), null);
 });
 
+test('shared level-method warnings keep the unconfirmed-hypocenter flag through the relay', async () => {
+  const data = warning(), e = data.body.earthquake;
+  delete e.originTime; e.magnitude = { value: null }; e.hypocenter.accuracy = { epicenters: ['1', '1'], magnitudeCalculation: '8' };
+  const relayed = sharedMessage(JSON.stringify(await sharedTelegram(envelope(data), now)), now);
+  assert.equal(relayed.report.earthquake.levelMethod, true); assert.equal(relayed.report.earthquake.hypocenter.latitude, undefined);
+});
+
 test('shared decode supports bounded gzip but excludes body/control/header training, stale and future information', async () => {
   const msg = envelope();
   const zipped = { ...msg, encoding: 'base64', compression: 'gzip', body: gzipSync(msg.body).toString('base64') };

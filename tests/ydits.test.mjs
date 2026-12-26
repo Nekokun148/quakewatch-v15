@@ -1,5 +1,6 @@
 import test from 'node:test';
 import { wolfxReport } from '../js/wolfx.js';
+import { dmdataReport } from '../js/dmdata.js';
 import { createEpicenterFocus } from '../js/epicenter-focus.js';
 import { parseReportTime } from '../js/observations.js';
 import assert from 'node:assert/strict';
@@ -320,12 +321,29 @@ test('Wolfx level-method warnings stay visible and alert without inventing an or
   assert.match(h.elements.get('eewWaveStatus').textContent, /レベル法.*未確定/);
   assert.deepEqual(h.calls.focus, []);
   assert.match(eewAnnouncement(report), /震源と発生時刻は未確定/);
-  assert.doesNotMatch(eewAnnouncement(report), /震源はTEST DETECTION AREA/);
+  assert.doesNotMatch(eewAnnouncement(report), /震源地?は/);
   h.receive(wolfxReport({ ...raw, Serial: 2, CodeType: 'Ｍ、最大予測震度及び主要動到達予測時刻の緊急地震速報',
     Depth: 80, Magnitude: 7.4 }, initial).report);
   assert.equal(h.calls.waves.length, 1);
   assert.equal(h.calls.alerts[1][1].sound, false);
   assert.deepEqual(h.calls.focus, [[41, 143]]);
+});
+
+test('DMDATA level-method warnings show a detection area, then a later IPF report starts P/S normally', () => {
+  const raw = (serialNo, earthquake) => ({ _schema: { type: 'eew-information', version: '1.0.0' }, eventId: 'TEST-LEVEL-ONLY', serialNo,
+    status: '通常', infoType: '発表', reportDateTime: new Date(initial).toISOString(), body: { isLastInfo: false, isCanceled: false, isWarning: true,
+      earthquake, intensity: { forecastMaxInt: { from: '6-', to: '6-' }, regions: [] } } });
+  const hypocenter = (depth, epicenter, magnitudeCalculation) => ({ name: 'TEST DETECTION AREA', depth: { value: depth, unit: 'km' },
+    coordinate: { latitude: { value: '41.0' }, longitude: { value: '143.0' } }, accuracy: { epicenters: [epicenter, epicenter], magnitudeCalculation } });
+  const level = dmdataReport(raw('1', { arrivalTime: new Date(initial - 10000).toISOString(), magnitude: { value: null }, hypocenter: hypocenter('10', '1', '8') }), initial).report;
+  const h = eewUi(); h.receive(level);
+  assert.equal(h.calls.waves.length, 0); assert.equal(h.calls.alerts[0][1].sound, true); assert.deepEqual(h.calls.focus, []);
+  assert.match(h.elements.get('eewDetails').innerHTML, /DMDATA.*検知地域.*レベル法/);
+  assert.match(h.elements.get('eewWaveStatus').textContent, /レベル法.*未確定/);
+  assert.match(eewAnnouncement(level), /震源と発生時刻は未確定/); assert.doesNotMatch(eewAnnouncement(level), /震源地?は/);
+  h.receive(dmdataReport(raw('2', { originTime: new Date(initial - 12000).toISOString(), magnitude: { value: '7.4' }, hypocenter: hypocenter('80', '1', '5') }), initial).report);
+  assert.equal(h.calls.waves.length, 1); assert.equal(h.calls.alerts[1][1].sound, false); assert.deepEqual(h.calls.focus, [[41, 143]]);
+  assert.match(h.elements.get('eewDetails').innerHTML, /震源：/); assert.doesNotMatch(h.elements.get('eewDetails').innerHTML, /レベル法/);
 });
 
 test('only explicit real coordinates allow P/S; assumed, PLUM and training reports do not create waves', () => {

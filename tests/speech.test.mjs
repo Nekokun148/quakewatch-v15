@@ -345,7 +345,24 @@ test('unknown magnitude and depth are not read as negative numbers', () => {
 });
 
 test('an EEW without a region list still produces an announcement', () => {
-  assert.match(eewAnnouncement({ earthquake: { hypocenter: { name: '東京湾' } }, areas: [] }), /緊急地震速報。震源は東京湾。/);
+  assert.match(eewAnnouncement({ earthquake: { hypocenter: { name: '東京湾' } }, areas: [] }), /緊急地震速報。震源地は東京湾です。/);
+});
+
+test('spoken epicenters pause after the prefecture and keep other official names whole', () => {
+  // Names are taken from the JMA epicenter code table.
+  for (const [name, spoken] of [
+    ['石川県能登地方', '石川県、能登地方'], ['熊本県天草・芦北地方', '熊本県、天草・芦北地方'], ['千葉県北東部', '千葉県、北東部'],
+    ['神奈川県東部', '神奈川県、東部'], ['京都府南部', '京都府、南部'], ['東京都多摩東部', '東京都、多摩東部'],
+    ['青森県東方沖', '青森県、東方沖'], ['北海道南西沖', '北海道、南西沖'],
+    ['宮城県沖', '宮城県沖'], ['京都府沖', '京都府沖'], ['奈良県', '奈良県'], ['北海道地方', '北海道地方'], ['能登半島沖', '能登半島沖'], ['トカラ列島近海', 'トカラ列島近海'],
+    ['択捉島付近', '択捉島付近'], ['胆振地方中東部', '胆振地方中東部'], ['不明', '不明'], ['情報なし', '不明']
+  ]) {
+    const sentence = `震源地は${spoken}です。`;
+    assert.ok(eewAnnouncement({ earthquake: { hypocenter: { name } }, areas: [] }).startsWith(`緊急地震速報。${sentence}`), name);
+    assert.ok(quakeAnnouncement({ earthquake: { hypocenter: { name } } }, () => '3').startsWith(`地震情報。${sentence}最大震度は3です。`), name);
+  }
+  assert.match(quakeAnnouncement({ earthquake: {} }, () => '不明'), /震源地は不明です。/);
+  assert.doesNotMatch(eewAnnouncement({ earthquake: { hypocenter: {} }, areas: [] }), /震源地/);
 });
 
 test('sensing region codes use the published regional mapping', () => {

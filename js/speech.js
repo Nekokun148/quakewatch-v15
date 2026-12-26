@@ -200,10 +200,17 @@ export function createSpeechController({ environment = window, onStatus = () => 
   return { enable, disable, say, setVoice, stop, hold, release };
 }
 
+// Pause between the prefecture and the rest of a JMA epicenter name. Only the
+// received name is read; "○○県沖", "北海道地方" and names without a prefecture stay whole.
+function spokenEpicenter(name) {
+  if (!name || name === '情報なし') return '震源地は不明です。';
+  return `震源地は${String(name).replace(/^(北海道|東京都|京都府|大阪府|.{2,3}?県)(?!(?:沖|地方)$)(?=.)/, '$1、')}です。`;
+}
+
 export function quakeAnnouncement(data, scaleText) {
   const q = data.earthquake || {};
   const h = q.hypocenter || {};
-  const parts = ['地震情報。', `震源は${h.name || '不明'}。`, `最大震度は${scaleText(q.maxScale)}です。`];
+  const parts = ['地震情報。', spokenEpicenter(h.name), `最大震度は${scaleText(q.maxScale)}です。`];
   if (h.magnitude != null && Number(h.magnitude) >= 0) parts.push(`マグニチュード${h.magnitude}。`);
   if (h.depth != null && Number(h.depth) >= 0) parts.push(`震源の深さは${h.depth}キロメートルです。`);
   const points = [...(data.points || [])].filter(p => Number(p.scale) >= 10).sort((a, b) => Number(b.scale) - Number(a.scale));
@@ -218,7 +225,7 @@ export function eewAnnouncement(data) {
   const h = data.earthquake?.hypocenter || {};
   const names = [...new Set((data.areas || []).filter(a => Number(a.scaleTo) >= 30).map(a => `${a.pref || ''}${a.name || ''}`).filter(Boolean))];
   const source = data.earthquake?.levelMethod ? 'レベル法による発表です。震源と発生時刻は未確定です。'
-    : h.name ? `震源は${h.name}。` : '';
+    : h.name ? spokenEpicenter(h.name) : '';
   const areas = names.length ? `強い揺れが予測される地域は、${names.slice(0, 8).join('、')}${names.length > 8 ? `、ほか${names.length - 8}地域` : ''}です。` : '続報に注意してください。';
   return `緊急地震速報。${source}${info.stage}。${info.plum ? 'PLUM法による予想を含みます。' : ''}${areas}`;
 }

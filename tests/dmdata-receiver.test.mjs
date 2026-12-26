@@ -34,6 +34,37 @@ test('assumed, missing, malformed and stale values cannot become real observatio
   assert.throws(() => dmdataReport({ ...data, status: 'unknown' }));
   assert.throws(() => dmdataReport({ ...data, serialNo: null }));
 });
+// Accuracy codes follow the published eew-information 1.0.0 table and its level-method sample.
+const accuracy = (epicenter, magnitudeCalculation) => ({ epicenters: [epicenter, epicenter], depth: epicenter, magnitudeCalculation, numberOfMagnitudeCalculation: '1' });
+const levelFixture = () => {
+  const data = fixture(), e = data.body.earthquake;
+  delete e.originTime; e.arrivalTime = new Date(Date.now() - 5000).toISOString();
+  e.magnitude = { value: null, condition: 'Ｍ不明' }; e.hypocenter.depth.value = '10'; e.hypocenter.accuracy = accuracy('1', '8');
+  data.body.intensity = { forecastMaxInt: { from: '5-', to: 'over' }, regions: [] };
+  return data;
+};
+test('level-method placeholders are not treated as a hypocenter or origin', () => {
+  const data = levelFixture(), { report } = dmdataReport(data);
+  assert.equal(report.earthquake.levelMethod, true); assert.equal(report.earthquake.assumed, false);
+  assert.equal(report.earthquake.detectionTime, data.body.earthquake.arrivalTime);
+  assert.equal(report.earthquake.hypocenter.name, 'TEST ONLY');
+  assert.equal(report.earthquake.hypocenter.depth, null); assert.equal(report.earthquake.hypocenter.latitude, undefined);
+  assert.equal(report.earthquake.magnitude, null);
+  assert.equal(eewInfo(report).maxScale, 45); assert.equal(eewInfo(report).maxAbove, true); assert.equal(eewInfo(report).plum, false);
+  assert.equal(createEEWTracker()(report).sound, true);
+  data.body.earthquake.originTime = new Date(Date.now() - 5000).toISOString();
+  assert.equal(dmdataReport(data).report.earthquake.originTime, undefined); assert.equal(dmdataReport(data).report.issue.originTime, undefined);
+});
+test('one-station IPF, assumed sources and incomplete accuracy are not mistaken for the level method', () => {
+  for (const value of [accuracy('1', '3'), accuracy('1', '4'), accuracy('1', '5'), accuracy('4', '5'), accuracy('4', '8'), { epicenters: ['1', '1'] }, { magnitudeCalculation: '8' }, undefined]) {
+    const data = fixture(); data.body.earthquake.hypocenter.accuracy = value;
+    const { earthquake } = dmdataReport(data).report;
+    assert.equal(earthquake.levelMethod, false); assert.equal(earthquake.hypocenter.depth, 80);
+    assert.equal(earthquake.magnitude, 7.4); assert.equal(earthquake.originTime, data.body.earthquake.originTime);
+  }
+  const data = levelFixture(); data.body.earthquake.condition = '仮定震源要素';
+  assert.equal(dmdataReport(data).report.earthquake.levelMethod, false); assert.equal(dmdataReport(data).report.earthquake.assumed, true);
+});
 test('training, cancellation, same-event provider switching and stronger updates retain alarm guards', () => {
   const data = fixture(), receive = createEEWTracker(), report = dmdataReport(data).report;
   assert.equal(receive(report).sound, true);

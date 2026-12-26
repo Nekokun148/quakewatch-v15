@@ -19,8 +19,12 @@ export function dmdataReport(data, now = Date.now(), { warningOnly = false } = {
   if (!cancelled && (typeof body.isWarning !== 'boolean' || !body.earthquake?.hypocenter)) throw new Error('schema');
   const e = body.earthquake, h = e?.hypocenter;
   const assumed = e?.condition === '仮定震源要素';
+  // Accuracy 1 also covers one-station IPF. Only magnitude accuracy 8 without an
+  // assumed source identifies a P/S-level detection, which has no hypocenter.
+  const levelMethod = !assumed && h?.accuracy?.epicenters?.[0] === '1' && h.accuracy.magnitudeCalculation === '8';
+  const uncertain = assumed || levelMethod;
   const lat = numeric(h?.coordinate?.latitude?.value), lng = numeric(h?.coordinate?.longitude?.value);
-  const coordinates = !assumed && lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+  const coordinates = !uncertain && lat !== null && lng !== null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
     && (lat !== 0 || lng !== 0) && h?.coordinate?.geodeticSystem !== '日本測地系';
   const regions = Array.isArray(body.intensity?.regions) ? body.intensity.regions : [];
   const areas = regions.filter(area => typeof area.name === 'string').map(area => ({ name: area.name,
@@ -29,14 +33,16 @@ export function dmdataReport(data, now = Date.now(), { warningOnly = false } = {
   const maximum = body.intensity?.forecastMaxInt;
   const depth = h?.depth?.unit === 'km' && !h.depth.condition ? numeric(h.depth.value) : null;
   const magnitude = numeric(e?.magnitude?.value);
+  const originTime = !levelMethod && time(e?.originTime) ? e.originTime : undefined;
   return { stale: now - issued > 120000 || issued - now > 10000, training: data.status !== '通常', report: {
     code: 556, source: 'DMDATA', time: data.reportDateTime, test: data.status !== '通常', cancelled,
     isWarning: body.isWarning === true, isLast: body.isLastInfo,
-    issue: { time: data.reportDateTime, eventId: data.eventId, serial: Number(data.serialNo), originTime: time(e?.originTime) ? e.originTime : undefined },
-    earthquake: cancelled ? undefined : { originTime: time(e?.originTime) ? e.originTime : undefined, assumed,
+    issue: { time: data.reportDateTime, eventId: data.eventId, serial: Number(data.serialNo), originTime },
+    earthquake: cancelled ? undefined : { originTime, assumed, levelMethod,
+      ...(levelMethod && time(e.arrivalTime) ? { detectionTime: e.arrivalTime } : {}),
       maxScale: maximum?.to === 'over' ? scale(maximum.from) : scale(maximum?.to), maxAbove: maximum?.to === 'over',
-      magnitude: !warningOnly && !assumed && magnitude !== null && magnitude >= 0 ? magnitude : null,
-      hypocenter: { name: typeof h?.name === 'string' ? h.name : '情報なし', depth: !warningOnly && !assumed && depth !== null && depth >= 0 ? depth : null,
+      magnitude: !warningOnly && !uncertain && magnitude !== null && magnitude >= 0 ? magnitude : null,
+      hypocenter: { name: typeof h?.name === 'string' ? h.name : '情報なし', depth: !warningOnly && !uncertain && depth !== null && depth >= 0 ? depth : null,
         ...(coordinates ? { latitude: lat, longitude: lng } : {}) } }, areas: cancelled ? [] : areas
   } };
 }
