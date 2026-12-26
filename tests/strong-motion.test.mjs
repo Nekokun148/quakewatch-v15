@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createStrongMotionController, MONITOR_INTERVAL } from '../js/strong-motion.js';
+import { createStrongMotionController, FRAME_DELAY, MONITOR_INTERVAL } from '../js/strong-motion.js';
 import { createStrongMotionProxy, sourceTime, frameSource } from '../scripts/strong-motion-proxy.mjs';
 
 const now = Date.parse('2026-10-07T21:20:00+09:00');
@@ -106,11 +106,30 @@ test('strong monitor ticks every 1000ms, uses source time, and keeps paths proje
   assert.equal(MONITOR_INTERVAL, 1000);
   assert.equal(h.intervals[0].ms, 1000);
   assert.equal(h.calls[0][1].cache, 'no-store');
-  assert.equal(h.frames[0].observedAt, snapshot.observedAt);
+  assert.equal(h.frames[0].observedAt, '2026-10-07T21:19:59+09:00');
   assert.match(h.frames[0].url, /\/quakewatch-v15\/api\/strong-motion\/frame\?/);
   assert.equal(h.states.at(-1).phase, 'live');
   await h.controller.tick();
   assert.equal(h.frames.length, 1);
+});
+
+test('the previous second is requested because the newest image is not published yet', async () => {
+  for (const [time, observedAt, expected, label] of [
+    ['20261007212000', '2026-10-07T21:20:00+09:00', '20261007211959', '2026-10-07T21:19:59+09:00'],
+    ['20270101000000', '2027-01-01T00:00:00+09:00', '20261231235959', '2026-12-31T23:59:59+09:00']
+  ]) {
+    // Like the source, only frames older than the announced time exist.
+    const h = harness(async () => ({ ok: true, json: async () => ({ timestamp: time, observedAt, image: `frame?metric=intensity&time=${time}` }) }));
+    h.environment.Date.now = () => Date.parse(observedAt);
+    h.environment.Image = class { naturalWidth = 352; naturalHeight = 400;
+      set src(value) { if (value) queueMicrotask(() => value.includes(time) ? this.onerror?.() : this.onload?.()); } };
+    h.controller.start('intensity'); await flush();
+    assert.equal(h.states.at(-1).phase, 'live'); assert.equal(h.frames.length, 1);
+    assert.equal(new URL(h.frames[0].url).searchParams.get('time'), expected);
+    assert.equal(h.frames[0].timestamp, expected); assert.equal(h.frames[0].observedAt, label);
+    assert.equal(Date.parse(observedAt) - Date.parse(label), FRAME_DELAY);
+    h.controller.stop();
+  }
 });
 
 test('switching acceleration requests that metric and stopping the controller ends updates', async () => {
@@ -131,7 +150,8 @@ test('new observations update the frame callback without navigation or rebuildin
   current = { timestamp: '20261007212001', observedAt: '2026-10-07T21:20:01+09:00', image: 'frame?metric=intensity&time=20261007212001' };
   await h.controller.tick();
   assert.equal(h.frames.length, 2);
-  assert.equal(h.frames[1].timestamp, current.timestamp);
+  assert.equal(h.frames[1].timestamp, snapshot.timestamp);
+  assert.equal(h.frames[1].observedAt, snapshot.observedAt);
   assert.equal(h.intervals.length, 1);
   assert.equal(h.environment.location.href, 'http://localhost/quakewatch-v15/');
   await h.controller.tick();

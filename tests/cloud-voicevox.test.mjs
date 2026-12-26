@@ -295,19 +295,40 @@ test('an explicit manual cloud preview can finish after four and eight seconds w
   h.audio[0].onended();
 });
 
-test('manual preview still stops at fifteen seconds with one browser fallback and bounded polling', async () => {
+test('an unhurried cloud reading sends one request per 120 characters, while other voices keep single sentences', async () => {
+  const report = '地震情報。震源地は石川県、能登地方です。最大震度は3です。マグニチュード4.1。震源の深さは10キロメートルです。';
+  const h = adapterHarness();
+  await h.enableCloud(); h.speech.say(report, { waitForCloud: true }); await flush();
+  const texts = () => h.requests.filter(r => r.url === CLOUD_SYNTHESIS_URL).map(r => new URLSearchParams(r.options.body).get('text'));
+  assert.deepEqual(texts(), [report]);
+  h.audio[0].onended(); await flush();
+  assert.equal(texts().length, 1); assert.equal(h.statuses.at(-1).phase, 'ready');
+
+  const area = '震度が観測された地域は、' + '石川県輪島市、'.repeat(8) + 'です。';
+  await h.advance(2000); h.speech.say(report + area, { waitForCloud: true }); await flush();
+  assert.equal(texts().at(-1), report);
+  await h.advance(2000); h.audio[1].onended(); await flush();
+  assert.equal(texts().at(-1), area);
+  assert.ok(texts().every(text => Array.from(text).length <= 120));
+  h.audio[2].onended(); await flush();
+
+  h.speech.setVoice('browser-ja'); h.speech.say(report, { waitForCloud: true }); await flush();
+  assert.equal(h.spoken.at(-1).text, '地震情報。');
+});
+
+test('an unhurried reading still stops at thirty seconds with one browser fallback and bounded polling', async () => {
   const h = adapterHarness(url => url === CLOUD_VOICES_URL ? json(names) : url === CLOUD_SYNTHESIS_URL ? json(ticket)
     : json({ success: true, isAudioReady: false, isAudioError: false }));
   await h.enableCloud(); h.speech.say('未完成の手動確認。', { waitForCloud: true }); await flush();
-  for (let second = 0; second < 7; second++) await h.advance(2000);
+  for (let poll = 0; poll < 14; poll++) await h.advance(2000);
   assert.equal(h.spoken.length, 0);
   assert.equal(h.statuses.at(-1).enabled, true);
-  await h.advance(1000);
+  await h.advance(2000);
   assert.equal(h.spoken.length, 1);
   assert.equal(h.audio.length, 0);
-  assert.match(h.fallbacks.at(-1).message, /15秒以内/);
+  assert.match(h.fallbacks.at(-1).message, /30秒以内/);
   assert.equal(h.cloudStatuses.at(-1).reason, 'pending');
-  assert.equal(h.requests.filter(r => r.url.endsWith('status.json')).length, 8);
+  assert.equal(h.requests.filter(r => r.url.endsWith('status.json')).length, 15);
   await h.advance(10000);
   assert.equal(h.spoken.length, 1);
   h.spoken[0].onstart(); h.spoken[0].onend();
@@ -492,13 +513,15 @@ test('public app ships consent UI and module while keeping cloud responses outsi
   assert.ok(PUBLIC_FILES.includes('js/cloud-voicevox.js'));
 });
 
-test('only explicit manual reading actions opt into longer cloud waits, not automatic earthquake handlers', async () => {
+test('manual reading and confirmed reports allow longer cloud waits, but warnings never do', async () => {
   const app = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
   const manualCalls = [...app.matchAll(/speech\.say\(([^\n]+)waitForCloud: true/g)].map(match => match[1]);
-  assert.equal(manualCalls.length, 3);
-  assert.match(manualCalls[0], /地震情報の読み上げを開始します/);
-  assert.match(manualCalls[1], /読み上げのテストです/);
-  assert.match(manualCalls[2], /state\.lastAnnouncement/);
+  assert.equal(manualCalls.length, 4);
+  assert.match(app.slice(app.indexOf('function handleQuake('), app.indexOf('function handleEEW(')), /speech\.say\(text, \{ waitForCloud: true/);
+  assert.match(manualCalls[1], /地震情報の読み上げを開始します/);
+  assert.match(manualCalls[2], /読み上げのテストです/);
+  assert.match(manualCalls[3], /state\.lastAnnouncement/);
+  assert.doesNotMatch(app.slice(app.indexOf('function handleEEW('), app.indexOf('function handleUserSensing(')), /waitForCloud/);
   const alarm = await readFile(new URL('../js/alarm.js', import.meta.url), 'utf8');
   assert.doesNotMatch(alarm, /waitForCloud/);
 });

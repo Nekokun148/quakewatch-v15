@@ -32,6 +32,32 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
     }
   } });
 
+  // Chromium asks the user before a public site may reach this device.
+  // A page served from this device needs no permission, whatever its state says.
+  async function loopbackPermission() {
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(environment.location?.hostname || '')) return '';
+    for (const name of ['loopback-network', 'local-network-access']) {
+      try { return (await environment.navigator.permissions.query({ name })).state; } catch {}
+    }
+    return '';
+  }
+
+  async function connectionFailure() {
+    const permission = await loopbackPermission();
+    if (permission === 'denied') return 'ブラウザがこのPCへの接続を許可していません。アドレスバー左のサイト設定でローカルネットワーク（このPC）への接続を許可し、「このPCへ接続」を押してください。';
+    if (permission === 'prompt') return 'VOICEVOXが起動していないか、ブラウザの接続許可が未選択です。VOICEVOXを起動して「このPCへ接続」を押し、確認画面が出たら「許可」を選んでください。';
+    const controller = new AbortController();
+    const timer = environment.setTimeout(() => controller.abort(), 3000);
+    try {
+      // An opaque reply only proves that an engine is listening.
+      await fetcher(`${VOICEVOX_BASE}/version`, { mode: 'no-cors', signal: controller.signal,
+        cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      return 'VOICEVOXは起動していますが、このサイトからの接続が許可されていません。VOICEVOXエンジンのCORS設定を確認してください。';
+    } catch {
+      return 'VOICEVOXに接続できません。VOICEVOXを起動してから「このPCへ接続」を押してください。';
+    } finally { environment.clearTimeout(timer); }
+  }
+
   async function connect() {
     if (connecting) return connecting;
     if (!localSupported) {
@@ -41,10 +67,13 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
     onStatus({ phase: 'connecting', message: 'VOICEVOXへ接続中（この端末）' });
     const controller = new AbortController();
     let timer, stage = 'connection';
-    const timeout = new Promise((_, reject) => {
-      timer = environment.setTimeout(() => { controller.abort(); reject(new Error('Discovery timeout')); }, 5000);
-    });
     connecting = Promise.resolve().then(async () => {
+      // Leave time to answer the browser's own permission prompt.
+      const prompting = await loopbackPermission() === 'prompt';
+      if (prompting) onStatus({ phase: 'connecting', message: 'VOICEVOXへ接続中。ブラウザの確認画面が出たら「許可」を選んでください' });
+      const timeout = new Promise((_, reject) => {
+        timer = environment.setTimeout(() => { controller.abort(); reject(new Error('Discovery timeout')); }, prompting ? 60000 : 5000);
+      });
       try {
         const next = await Promise.race([Promise.resolve().then(async () => {
           const response = await fetcher(`${VOICEVOX_BASE}/speakers`, {
@@ -65,10 +94,10 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
       } catch {
         voices = [];
         notify();
-        const message = controller.signal.aborted ? 'PC内VOICEVOXの接続確認が5秒以内に完了しませんでした。'
+        const message = controller.signal.aborted ? `PC内VOICEVOXの接続確認が${prompting ? 60 : 5}秒以内に完了しませんでした。`
           : stage === 'voices' ? 'VOICEVOXは応答しましたが、読み上げ用の話者がありません（対応形式を確認）。'
           : stage === 'format' ? 'VOICEVOXの話者一覧の形式を確認できませんでした。'
-          : 'PC内VOICEVOXへ接続できませんでした（未起動・通信・接続許可等は未特定）。';
+          : await connectionFailure();
         onStatus({ phase: 'error', message: message
           + (browserSupported ? ' ブラウザ標準を使用' : ' ブラウザ標準も未対応') });
         if (browserSupported && browserFallback) onFallback({ source: 'local', reason: 'discovery', message });

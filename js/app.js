@@ -787,7 +787,8 @@ function handleQuake(d, options = {}) {
   rememberAnnouncement(text);
   if (!options.silent && !sameReport) {
     showToast(text);
-    speech.say(text);
+    // Confirmed reports follow the shaking, so let the slower cloud voice finish.
+    speech.say(text, { waitForCloud: true });
   }
 }
 

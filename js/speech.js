@@ -177,7 +177,16 @@ export function createSpeechController({ environment = window, onStatus = () => 
     if (!enabled || !supported || !text) return false;
     if (interrupt) clearPlayback();
     lastText = String(text);
-    const sentences = lastText.match(/[^。！？]+[。！？]?/gu) || [lastText];
+    let sentences = lastText.match(/[^。！？]+[。！？]?/gu) || [lastText];
+    refreshVoice();
+    // The cloud service limits closely spaced requests, so send whole texts of up to 120 characters.
+    if (waitForCloud && voiceId(voice || {}).startsWith(CLOUD_VOICE_PREFIX)) {
+      sentences = sentences.reduce((texts, sentence) => {
+        if (texts.length && Array.from(texts.at(-1) + sentence).length <= 120) texts.push(texts.pop() + sentence);
+        else texts.push(sentence);
+        return texts;
+      }, []);
+    }
     // Keep the short two-sentence alarm introduction in a single utterance.
     // In particular, cloud speech should not need a second immediate request.
     if (combineOpeningSentences && sentences.length > 1) {

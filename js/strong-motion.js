@@ -1,9 +1,21 @@
 export const MONITOR_INTERVAL = 1000;
+// The source announces a time up to about one second before that image exists,
+// so request the previous second instead of failing on the newest one.
+export const FRAME_DELAY = 1000;
 const METRICS = ['intensity', 'acceleration'];
 // NIED's 2026-11-19 announcement has no stated end time.
 // Use this notice only on its publication date, rather than treating old news as current.
 const MAINTENANCE_NOTICE_START = Date.parse('2026-11-19T00:00:00+09:00');
 const MAINTENANCE_NOTICE_END = Date.parse('2026-11-20T00:00:00+09:00');
+
+function publishedFrame(data, image) {
+  if (image.searchParams.get('time') !== data.timestamp) return { ...data, url: image.href };
+  const [year, month, day, hour, minute, second] = data.timestamp.match(/^\d{4}|\d{2}/g).map(Number);
+  const jst = value => new Date(value).toISOString().slice(0, 19);
+  const timestamp = jst(Date.UTC(year, month - 1, day, hour, minute, second) - FRAME_DELAY).replace(/\D/g, '');
+  image.searchParams.set('time', timestamp);
+  return { url: image.href, timestamp, observedAt: jst(Date.parse(data.observedAt) + 32400000 - FRAME_DELAY) + '+09:00' };
+}
 
 export function createStrongMotionController({
   apiBase, environment = window, fetcher = fetch,
@@ -99,25 +111,25 @@ export function createStrongMotionController({
       const data = await Promise.race([response.json(), aborted]);
       if (episode !== generation || currentRequest.signal.aborted) return;
       if (data?.maintenance === true) { reportMaintenance(); return; }
-      const observed = Date.parse(data.observedAt);
-      if (!/^20\d{12}$/.test(data.timestamp || '') || !Number.isFinite(observed)) throw new Error('Invalid observation');
+      if (!/^20\d{12}$/.test(data.timestamp || '') || !Number.isFinite(Date.parse(data.observedAt))) throw new Error('Invalid observation');
       const image = new URL(data.image, base);
       if (image.origin !== base.origin || !image.pathname.startsWith(base.pathname)) throw new Error('Invalid frame origin');
-      const stamp = metric + '/' + data.timestamp;
+      const frame = publishedFrame(data, image);
+      const stamp = metric + '/' + frame.timestamp;
       if (stamp !== lastStamp) {
         stage = 'image';
-        const decodedImage = await loadImage(image.href, currentRequest.signal);
+        const decodedImage = await loadImage(frame.url, currentRequest.signal);
         if (episode !== generation || currentRequest.signal.aborted) return;
         stage = 'render';
-        await Promise.race([onFrame({ metric, url: image.href, image: decodedImage, timestamp: data.timestamp,
-          observedAt: data.observedAt, signal: currentRequest.signal }), aborted]);
+        await Promise.race([onFrame({ metric, url: frame.url, image: decodedImage, timestamp: frame.timestamp,
+          observedAt: frame.observedAt, signal: currentRequest.signal }), aborted]);
         if (episode !== generation || currentRequest.signal.aborted) return;
         lastStamp = stamp;
       }
       if (episode === generation) {
         failures = 0;
         retryAt = 0;
-        const age = Math.abs((environment.Date?.now() ?? Date.now()) - observed);
+        const age = Math.abs((environment.Date?.now() ?? Date.now()) - Date.parse(frame.observedAt));
         if (age > 5000 && hasCurrentMaintenanceNotice()) {
           reportMaintenance(true);
           return;

@@ -292,12 +292,51 @@ test('failed auto-discovery leaves browser speech usable without repeating netwo
   assert.equal(await p.control.prepare(), false);
   assert.equal(await p.control.prepare(), false);
   h.controller.say('Fallback after discovery');
-  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests.filter(request => request.url.endsWith('/speakers')).length, 1);
   assert.equal(h.nativePlayed.length, 1);
   assert.equal(h.nativePlayed[0].voice.voiceURI, 'browser-ja');
   assert.equal(h.statuses.at(-1).enabled, true);
   assert.equal(h.fallbacks.at(-1).reason, 'discovery');
-  assert.match(h.fallbacks.at(-1).message, /未特定/);
+  assert.match(h.fallbacks.at(-1).message, /VOICEVOXを起動して/);
+});
+
+test('connection failures name the next step: start the app, allow the browser, or fix engine CORS', async () => {
+  const failWith = async (state, engineRunning = false, hostname = 'nekokun148.github.io') => {
+    const h = harness((url, options) => {
+      if (engineRunning && options.mode === 'no-cors') return { type: 'opaque' };
+      throw new TypeError('Failed to fetch');
+    });
+    h.environment.location = { hostname };
+    if (state) h.environment.navigator = { permissions: { query: async ({ name }) => {
+      if (name !== 'loopback-network') throw new TypeError('Unknown permission');
+      return { state };
+    } } };
+    assert.equal(await h.adapter.connect(), false);
+    assert.equal(h.connections.at(-1).phase, 'error'); assert.equal(h.timers.size, 0);
+    return { message: h.connections.at(-1).message, probes: h.requests.filter(request => request.options.mode === 'no-cors').length };
+  };
+  assert.match((await failWith('')).message, /VOICEVOXを起動してから/);
+  assert.match((await failWith('granted')).message, /VOICEVOXを起動してから/);
+  assert.match((await failWith('granted', true)).message, /起動していますが.*CORS設定/);
+  assert.match((await failWith('denied', false, '127.0.0.1')).message, /VOICEVOXを起動してから/);
+  const denied = await failWith('denied', true), prompt = await failWith('prompt', true);
+  assert.match(denied.message, /ブラウザが.*許可していません.*サイト設定/); assert.equal(denied.probes, 0);
+  assert.match(prompt.message, /許可が未選択/); assert.equal(prompt.probes, 0);
+});
+
+test('an unanswered browser permission prompt gets a minute instead of the normal five seconds', async () => {
+  for (const [state, expected] of [['prompt', 60000], ['granted', 5000]]) {
+    let release;
+    const h = harness(() => new Promise(resolve => { release = resolve; })), delays = [];
+    h.environment.navigator = { permissions: { query: async () => ({ state }) } };
+    const schedule = h.environment.setTimeout;
+    h.environment.setTimeout = (callback, delay) => { delays.push(delay); return schedule(callback, delay); };
+    const pending = h.adapter.connect(); await flush();
+    assert.deepEqual(delays, [expected]);
+    assert.equal(/「許可」/.test(h.connections.at(-1).message), state === 'prompt');
+    release({ ok: true, json: async () => speakers });
+    assert.equal(await pending, true); assert.equal(h.connections.at(-1).phase, 'ready');
+  }
 });
 
 test('local query and synthesis failures expose their stage and HTTP code, not private response bodies', async () => {

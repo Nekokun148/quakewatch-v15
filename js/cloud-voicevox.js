@@ -2,7 +2,8 @@ export const CLOUD_VOICES_URL = 'https://static.tts.quest/voicevox_speakers.json
 export const CLOUD_SYNTHESIS_URL = 'https://api.tts.quest/v3/voicevox/synthesis';
 export const CLOUD_VOICE_PREFIX = 'voicevox-cloud:';
 export const CLOUD_DEADLINE = 4000;
-export const CLOUD_PREVIEW_DEADLINE = 15000;
+// Measured synthesis took 3.5 to over 15 seconds, even for one short sentence.
+export const CLOUD_PREVIEW_DEADLINE = 30000;
 
 const FAILURE_MESSAGES = {
   timeout: 'クラウド応答が4秒以内に届きませんでした',
@@ -20,7 +21,7 @@ const FAILURE_MESSAGES = {
 };
 
 function failureMessage(reason, timeoutMs = CLOUD_DEADLINE) {
-  const seconds = timeoutMs === CLOUD_PREVIEW_DEADLINE ? 15 : 4;
+  const seconds = timeoutMs / 1000;
   if (reason === 'timeout') return `クラウド応答が${seconds}秒以内に届きませんでした`;
   if (reason === 'pending') return `クラウド音声の合成が${seconds}秒以内に完了しませんでした`;
   return FAILURE_MESSAGES[reason];
@@ -222,7 +223,7 @@ export function createCloudVoicevox({ environment = window, onStatus = () => {} 
         body: new URLSearchParams({ speaker: id.slice(CLOUD_VOICE_PREFIX.length), text: utterance.text }).toString() });
       if (data?.success !== true) throw new CloudFailure('synthesis');
       const urls = cloudAudioUrls(data);
-      for (let attempt = 0; attempt < (preview ? 8 : 4); attempt++) {
+      for (let attempt = 0; attempt < (preview ? 15 : 4); attempt++) {
         const status = await request(urls.status);
         if (status?.success !== true || status.isAudioError === true) throw new CloudFailure('synthesis');
         if (status.isAudioError !== false) throw new CloudFailure('response');
