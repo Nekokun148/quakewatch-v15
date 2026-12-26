@@ -1,7 +1,7 @@
 import { createDistantFeed, TSUNAMI_LEVELS, forecastHeight } from './hazards.js';
 import { createTsunamiFeed } from './tsunami-feed.js';
 import { displayObservationTime } from './observations.js';
-export function mountHazards({ environment = window, document = environment.document, fetcher = fetch,
+export function mountHazards({ environment = window, document = environment.document, fetcher = fetch, background = false,
   onFocusDistant = () => {}, onDistantChange = () => {}, onTsunamiChange = () => {} } = {}) {
   const $ = id => document.getElementById(id);
   const write = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -11,7 +11,7 @@ export function mountHazards({ environment = window, document = environment.docu
     return element;
   };
   let distant = null;
-  const tsunami = createTsunamiFeed({ environment, fetcher,
+  const tsunami = createTsunamiFeed({ environment, fetcher, background,
     onStatus(phase, text) {
       write('tsunamiFeedStatus', text); $('tsunamiFeedStatus').dataset.phase = phase;
     },

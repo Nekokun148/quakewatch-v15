@@ -50,6 +50,17 @@ const state = {
 };
 
 const $ = id => document.getElementById(id);
+// The light view keeps every alert path but never starts the map, monitor images or P/S circles.
+// The Windows/Android apps open the page with ?app=1: always light, and still receiving while their window is closed.
+const pageOptions = new URLSearchParams(location.search);
+const hostApp = pageOptions.get('app') === '1';
+const lightView = hostApp || pageOptions.get('view') === 'light';
+document.body.dataset.qwView = lightView ? 'light' : 'full';
+document.body.dataset.qwApp = String(hostApp);
+if (lightView) {
+  $('viewSwitch').href = './';
+  $('viewSwitch').textContent = '通常表示（地図あり）に戻す';
+}
 const settingsStatus = (phase, text) => {
   $('settingsSaveStatus').textContent = text;
   $('settingsSaveStatus').dataset.phase = phase;
@@ -137,7 +148,13 @@ function focusEarthquake(report, position, options) {
   }
 }
 
+// Lets a host app (Windows, Android) raise its own notification for live reports only.
+function announceToHost(text) {
+  window.dispatchEvent(new CustomEvent('qw-announcement', { detail: { text } }));
+}
+
 function showToast(text) {
+  if (text === state.lastAnnouncement) announceToHost(text);
   const t = $('toast');
   t.textContent = text;
   t.classList.add('show');
@@ -1249,8 +1266,10 @@ for (const [id, metric] of monitorTabs) {
 }
 window.__quakeWatchV15 = { onData, state };
 $('stationNetwork').value = savedSettings?.network || 'all';
-loadMap();
-monitorMappingReady = loadMonitorMapping().catch(() => {
+// Selecting a metric still works in the light view, but no image is ever requested.
+if (lightView) strongMotion.start = () => {};
+if (!lightView) loadMap();
+if (!lightView) monitorMappingReady = loadMonitorMapping().catch(() => {
   document.body.dataset.qwMapping = 'error';
   return null;
 });
@@ -1287,11 +1306,14 @@ $('tsunamiAlarmStop').addEventListener('click', () => alarmAnnouncer.cancelSigna
 const receiveTsunamiAlarm = createTsunamiAlarmTracker();
 let latestTsunamiSnapshot = null;
 const hazards = mountHazards({
+  background: hostApp,
   onTsunamiChange(view) {
     void tsunamiMap.update(view);
     latestTsunamiSnapshot = view.snapshot;
     if (!tsunamiAlarmEligible(view.snapshot)) alarmAnnouncer.cancelSignal();
-    if (receiveTsunamiAlarm(view.snapshot)) alarmAnnouncer.signal({
+    if (!receiveTsunamiAlarm(view.snapshot)) return;
+    announceToHost(`津波情報。${view.label}。対象は${view.snapshot.areas.slice(0, 5).map(area => area.name).join('、')}${view.snapshot.areas.length > 5 ? 'など' : ''}です。`);
+    alarmAnnouncer.signal({
       isCurrent: () => tsunamiAlarmEligible(latestTsunamiSnapshot),
       onStatus(phase) {
         $('tsunamiAlarmStatus').dataset.phase = phase;
@@ -1352,6 +1374,7 @@ $('showTaiwan').addEventListener('click', () => {
 $('showJapan').addEventListener('click', fitJapanView);
 let autoLocation = true;
 try { autoLocation = localStorage.getItem('qwLocationEnabled') !== 'false'; } catch {}
+if (lightView) autoLocation = false;
 if (autoLocation) locationControl.start();
 const adaptYdits = createYditsEEWAdapter();
 let dmdataActive = false;
@@ -1380,6 +1403,7 @@ const wolfxFeed = createWolfxFeed({
   }
 });
 const yditsFeed = createYditsFeed({
+  background: hostApp,
   onData(snapshot) {
     if (dmdataActive || sharedActive || wolfxActive) return;
     document.body.dataset.qwYditsActive = String(snapshot.active);
@@ -1473,7 +1497,15 @@ sharedFeed.start();
 window.addEventListener('pagehide', () => sharedFeed.stop());
 window.addEventListener('pageshow', event => { if (event.persisted) sharedFeed.start(); });
 if (new URLSearchParams(location.search).has('demo')) setTimeout(runDemoEvent, 1000);
-if ('serviceWorker' in navigator) {
+if (hostApp) {
+  // The app plays sound without a click, so saved audio comes back even when it starts in the tray.
+  if (savedSettings?.alarm || savedSettings?.speech) $('settingsResumeAudio').click();
+  // Audio switches stay as they were left, without a separate save step.
+  $('alarmToggle').addEventListener('change', () => $('settingsSave').click());
+  $('speechToggle').addEventListener('click', () => $('settingsSave').click());
+}
+// The app already ships its files, so it needs no offline cache.
+if (!hostApp && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
     .then(registration => {
       document.body.dataset.qwServiceWorker = 'registered';

@@ -395,3 +395,12 @@ test('rate-limit provider JSON also backs off without trying another server', as
   await h.feed.start(); assert.equal(h.statuses.at(-1).phase, 'limited');
   h.advance(1000); assert.equal(await h.feed.poll(), false); assert.equal(h.calls.length, 1);
 });
+
+test('the desktop app keeps the backup EEW feed polling while its window is hidden', async () => {
+  let calls = 0;
+  const feed = createYditsFeed({ background: true,
+    environment: { document: { hidden: true }, setTimeout: () => 1, clearTimeout() {} },
+    fetcher: async () => { calls++; return response(idle(Date.now())); } });
+  await feed.start(); feed.stop();
+  assert.equal(calls, 1);
+});

@@ -6,7 +6,7 @@ const raw=()=>({status:'forecast_only',trusted:true,validUntil:iso(base+90000),
   report:{id:'TEST-ONLY',product:'VTSE41',time:iso(base-1000),status:'issued'},
   areas:[{code:'100',name:'模擬区域',level:'forecast',kind:'71'}]});
 const flush=()=>new Promise(done=>setImmediate(done));
-function harness(t,{fetcher=async()=>({ok:true,json:async()=>raw()})}={}) {
+function harness(t,{fetcher=async()=>({ok:true,json:async()=>raw()}),background}={}) {
   const timers=new Map(),intervals=new Map(),sockets=[],data=[],status=[],calls=[],events=new Map();let id=0,clock=base;
   class Socket {
     constructor(url){assert.equal(url,TSUNAMI_SOCKET);this.sent=[];sockets.push(this);}
@@ -17,7 +17,7 @@ function harness(t,{fetcher=async()=>({ok:true,json:async()=>raw()})}={}) {
   const environment={document,Date:{now:()=>clock},WebSocket:Socket,
     setTimeout(fn,delay){timers.set(++id,{fn,delay});return id;},clearTimeout:key=>timers.delete(key),
     setInterval(fn,delay){intervals.set(++id,{fn,delay});return id;},clearInterval:key=>intervals.delete(key)};
-  const feed=createTsunamiFeed({environment,fetcher:(url,options)=>{calls.push({url,options});return fetcher(url,options);},
+  const feed=createTsunamiFeed({environment,background,fetcher:(url,options)=>{calls.push({url,options});return fetcher(url,options);},
     onData:value=>data.push(value),onStatus:(...args)=>status.push(args)});
   t.after(()=>feed.stop());
   const fire=delay=>{const entry=[...timers].find(([,v])=>v.delay===delay);assert.ok(entry);timers.delete(entry[0]);entry[1].fn();};
@@ -93,4 +93,14 @@ test('Retry-After is respected by HTTP polling while expiry checks continue',asy
   const h=harness(t,{fetcher:async()=>({ok:false,status:429,headers:{get:()=> '120'}})});
   h.feed.start();await flush();h.advance(30000);await h.feed.poll();
   assert.equal(h.calls.length,1);h.advance(90000);await h.feed.poll();assert.equal(h.calls.length,2);
+});
+test('the desktop app keeps its tsunami connection and polling while its window is hidden',async t=>{
+  const h=harness(t,{background:true});h.feed.start();await flush();
+  h.document.hidden=true;h.events.get('visibilitychange')();
+  assert.equal(h.sockets.length,1);assert.notEqual(h.sockets[0].closed,true);
+  const warning={...raw(),type:'jma_tsunami',status:'active'};warning.areas[0].level='warning';
+  warning.report.time=iso(base);warning.report.id='HIDDEN-TEST-ONLY';
+  h.message(warning);assert.equal(h.data.at(-1).level,'warning');
+  h.advance(30000);await h.feed.poll();assert.equal(h.calls.length,2);
+  h.sockets[0].onerror();h.fire(5000);assert.equal(h.sockets.length,2);
 });

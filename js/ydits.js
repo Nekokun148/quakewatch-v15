@@ -67,7 +67,7 @@ export function createYditsEEWAdapter() {
   };
 }
 
-export function createYditsFeed({ environment = window, fetcher = fetch, onData = () => {}, onStatus = () => {} } = {}) {
+export function createYditsFeed({ environment = window, fetcher = fetch, background = false, onData = () => {}, onStatus = () => {} } = {}) {
   let enabled = false, busy = false, generation = 0, timer, request;
   let server = 0, nextAt = 0, recoveryAt = 0, lastKey = '', lastRequestAt = -Infinity;
   const now = () => environment.Date?.now() ?? Date.now();
@@ -75,7 +75,7 @@ export function createYditsFeed({ environment = window, fetcher = fetch, onData 
 
   async function poll() {
     if (!enabled || busy || now() < nextAt) return false;
-    if (environment.document?.hidden) {
+    if (!background && environment.document?.hidden) {
       environment.clearTimeout(timer);
       timer = environment.setTimeout(poll, YDITS_INTERVAL);
       return false;

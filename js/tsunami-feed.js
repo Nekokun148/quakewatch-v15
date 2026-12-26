@@ -1,10 +1,11 @@
 import { tsunamiSnapshot, tsunamiView, hazardTime } from './hazards.js';
 export const TSUNAMI_API = 'https://api.wolfx.jp/jma_tsunami.json';
 export const TSUNAMI_SOCKET = 'wss://ws-api.wolfx.jp/jma_tsunami';
-export function createTsunamiFeed({ environment = window, fetcher = fetch, onData = () => {}, onStatus = () => {} } = {}) {
+export function createTsunamiFeed({ environment = window, fetcher = fetch, background = false, onData = () => {}, onStatus = () => {} } = {}) {
   let enabled = false, socket = null, retry, watch, polling, checking, request, busy = false;
   let generation = 0, failures = 0, lastRequest = -Infinity, last = null, lastPublished = '', statusKey = '', retryAfter = 0;
   const now = () => environment.Date?.now() ?? Date.now();
+  const paused = () => !background && Boolean(environment.document?.hidden);
   function status(phase, text) {
     if (statusKey === phase + text) return;
     statusKey = phase + text; onStatus(phase, text);
@@ -23,7 +24,7 @@ export function createTsunamiFeed({ environment = window, fetcher = fetch, onDat
     last = incoming; emit(); status('ready', 'Wolfx経由の津波情報を受信（原情報：気象庁）');
   }
   async function poll() {
-    if (!enabled || busy || environment.document?.hidden || now() < retryAfter || now() - lastRequest < 30000) return;
+    if (!enabled || busy || paused() || now() < retryAfter || now() - lastRequest < 30000) return;
     busy = true; lastRequest = now(); const run = generation;
     const controller = new AbortController(); request = controller;
     let abort;
@@ -56,7 +57,7 @@ export function createTsunamiFeed({ environment = window, fetcher = fetch, onDat
     const old = socket; socket = null; try { old?.close(); } catch {}
   }
   function connect() {
-    if (!enabled || socket || environment.document?.hidden) return;
+    if (!enabled || socket || paused()) return;
     let ws;
     const current = () => enabled && socket === ws;
     function fail() {
@@ -90,7 +91,7 @@ export function createTsunamiFeed({ environment = window, fetcher = fetch, onDat
   }
   function visibility() {
     emit();
-    if (environment.document.hidden) closeSocket();
+    if (paused()) closeSocket();
     else { connect(); void poll(); }
   }
   return {

@@ -1,5 +1,6 @@
 dist/
 node_modules/
+apps/windows/packages/
 .wrangler/
 .dev.vars
 .dev.vars.*

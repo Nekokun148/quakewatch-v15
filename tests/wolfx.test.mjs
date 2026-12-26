@@ -10,7 +10,7 @@ test('app prefers Wolfx, immediately forwards the first recovered report, and on
   let ydits, wolfx;
   const calls = { wolfxStarts: 0, wolfxStops: 0, yditsStarts: 0, yditsStops: 0, reports: [] };
   const elements = new Map();
-  const context = vm.createContext({ createYditsEEWAdapter: () => snapshot => snapshot.report,
+  const context = vm.createContext({ hostApp: false, createYditsEEWAdapter: () => snapshot => snapshot.report,
     createYditsFeed: options => { ydits = options; return {
       start() { calls.yditsStarts++; ydits.onStatus({ phase: 'loading', server: 1, text: 'YDITS connecting' }); },
       stop() { calls.yditsStops++; ydits.onStatus({ phase: 'off', server: 1, text: 'YDITS off' }); } }; },

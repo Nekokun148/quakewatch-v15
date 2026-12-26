@@ -254,7 +254,7 @@ test('an unmatched cancellation is labelled and training history cannot match a 
 test('DMDATA becomes primary only after confirmation and loss restores the existing feed', async () => {
   const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
   let ydits, wolfx, local; const calls = { starts: 0, stops: 0, primaryStarts: 0, primaryStops: 0, reports: 0 }, elements = new Map();
-  const context = vm.createContext({ Promise, location: { protocol: 'http:', hostname: '127.0.0.1' },
+  const context = vm.createContext({ Promise, hostApp: false, location: { protocol: 'http:', hostname: '127.0.0.1' },
     createYditsEEWAdapter: () => () => null, createYditsFeed: opts => { ydits = opts; return { start() { calls.starts++; }, stop() { calls.stops++; } }; },
     createWolfxFeed: opts => { wolfx = opts; return { start() { calls.primaryStarts++; }, stop() { calls.primaryStops++; } }; },
     mountDmdata: opts => { local = opts; }, document: { body: { dataset: {} } },

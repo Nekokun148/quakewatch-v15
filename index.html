@@ -22,6 +22,7 @@
         <span id="alarmSummary">警報音 OFF</span>
         <span id="speechSummary">読み上げ OFF</span>
       </div>
+      <a id="appMap" class="app-map" href="https://nekokun148.github.io/quakewatch-v15/" target="_blank" rel="noopener">地図を開く</a>
       <button id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel" title="音声・接続設定">
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
         <span class="settings-label">設定</span>
@@ -38,6 +39,7 @@
         <p id="settingsSaveStatus" role="status">設定を変更して「設定を保存」を押してください。</p>
         <p class="muted">観測指標・観測網・音声ON/OFFをこのブラウザーに保存します。声・VOICEVOX優先・現在地表示も記憶します。APIキーや外部サービスの許可は保存しません。</p>
       </div>
+      <p class="view-switch"><a id="viewSwitch" href="?view=light">軽量表示に切り替える</a><span class="muted">軽量表示は地図・観測画像・P/S円を動かさず、速報・地震情報・津波情報と音だけを使います。</span></p>
       <div class="alarm-control">
         <div class="alarm-actions">
           <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
