@@ -1,5 +1,5 @@
 const STORAGE_KEY = 'qwDisplayAudioSettings';
-const OWNED_KEYS = [STORAGE_KEY, 'qwSpeechVoice', 'qwPreferVoicevox', 'qwLocationEnabled'];
+const OWNED_KEYS = [STORAGE_KEY, 'qwSpeechVoice', 'qwPreferVoicevox', 'qwVoicevoxPort', 'qwLocationEnabled'];
 function clean(value) {
   if (!value || value.version !== 1 || !['intensity', 'acceleration'].includes(value.metric)
       || !['all', 'K-NET', 'KiK-net'].includes(value.network)

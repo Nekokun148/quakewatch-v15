@@ -46,7 +46,7 @@ test('invalid settings and unavailable storage do not prevent startup or falsely
 });
 test('clearing settings only removes the app preferences owned by this feature', () => {
   const h = storageHarness();
-  for (const key of ['qwDisplayAudioSettings','qwSpeechVoice','qwPreferVoicevox','qwLocationEnabled','other-feature']) h.entries.set(key, 'TEST-ONLY');
+  for (const key of ['qwDisplayAudioSettings','qwSpeechVoice','qwPreferVoicevox','qwVoicevoxPort','qwLocationEnabled','other-feature']) h.entries.set(key, 'TEST-ONLY');
   assert.equal(h.store.clear(), true);
   assert.deepEqual([...h.entries.keys()], ['other-feature']);
 });

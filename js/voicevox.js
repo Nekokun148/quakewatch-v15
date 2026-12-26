@@ -1,6 +1,15 @@
 import { createCloudVoicevox, cloudFallbackDetails, CLOUD_VOICE_PREFIX } from './cloud-voicevox.js';
 
-export const VOICEVOX_BASE = 'http://127.0.0.1:50021';
+export const VOICEVOX_PORT = 50021;
+const PORT_STORAGE_KEY = 'qwVoicevoxPort';
+
+// Only the port is configurable: speech text must never leave this device here.
+export const voicevoxBase = (port = VOICEVOX_PORT) => `http://127.0.0.1:${port}`;
+
+export function voicevoxPort(value) {
+  const port = /^\d{1,5}$/.test(String(value ?? '').trim()) ? Number(value) : 0;
+  return port >= 1 && port <= 65535 ? port : null;
+}
 
 export function voicevoxVoices(speakers) {
   if (!Array.isArray(speakers)) throw new Error('Invalid speaker list');
@@ -23,6 +32,8 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
   let serial = 0;
   let active = null;
   let browserFallback = false;
+  let port = VOICEVOX_PORT;
+  try { port = voicevoxPort(environment.localStorage?.getItem(PORT_STORAGE_KEY)) ?? port; } catch {}
   const notify = () => listeners.forEach(listener => listener());
   const fetcher = environment.fetch?.bind(environment);
   const cloud = createCloudVoicevox({ environment, onStatus(info) {
@@ -50,12 +61,25 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
     const timer = environment.setTimeout(() => controller.abort(), 3000);
     try {
       // An opaque reply only proves that an engine is listening.
-      await fetcher(`${VOICEVOX_BASE}/version`, { mode: 'no-cors', signal: controller.signal,
+      await fetcher(`${voicevoxBase(port)}/version`, { mode: 'no-cors', signal: controller.signal,
         cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
       return 'VOICEVOXは起動していますが、このサイトからの接続が許可されていません。VOICEVOXエンジンのCORS設定を確認してください。';
     } catch {
-      return 'VOICEVOXに接続できません。VOICEVOXを起動してから「このPCへ接続」を押してください。';
+      return `VOICEVOXに接続できません（ポート${port}）。ポート番号を確認し、VOICEVOXを起動してから「このPCへ接続」を押してください。`;
     } finally { environment.clearTimeout(timer); }
+  }
+
+  function setPort(value) {
+    const next = voicevoxPort(value);
+    if (next === null || connecting) return false;
+    if (next === port) return true;
+    port = next;
+    try { environment.localStorage?.setItem(PORT_STORAGE_KEY, String(port)); } catch {}
+    // Voices belong to the engine on the previous port.
+    voices = [];
+    notify();
+    onStatus({ phase: 'idle', message: `ポート${port}に変更・未接続。「このPCへ接続」を押してください` });
+    return true;
   }
 
   async function connect() {
@@ -76,7 +100,7 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
       });
       try {
         const next = await Promise.race([Promise.resolve().then(async () => {
-          const response = await fetcher(`${VOICEVOX_BASE}/speakers`, {
+          const response = await fetcher(`${voicevoxBase(port)}/speakers`, {
             signal: controller.signal, cache: 'no-store', redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer'
           });
           if (!response.ok) throw new Error('speakers');
@@ -89,7 +113,7 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
         if (controller.signal.aborted) throw new Error('Discovery cancelled');
         voices = next;
         notify();
-        onStatus({ phase: 'ready', message: `VOICEVOX接続済み・${voices.length}音声（この端末）` });
+        onStatus({ phase: 'ready', message: `VOICEVOX接続済み・${voices.length}音声（この端末・ポート${port}）` });
         return true;
       } catch {
         voices = [];
@@ -162,9 +186,10 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
     record.controller = controller;
     const options = { method: 'POST', signal: controller.signal, cache: 'no-store', redirect: 'error',
       credentials: 'omit', referrerPolicy: 'no-referrer' };
+    const base = voicevoxBase(port);
     let stage = 'query', httpStatus = 0;
     try {
-      const queryUrl = new URL(`${VOICEVOX_BASE}/audio_query`);
+      const queryUrl = new URL(`${base}/audio_query`);
       queryUrl.searchParams.set('text', utterance.text);
       queryUrl.searchParams.set('speaker', String(speaker));
       const queryResponse = await fetcher(queryUrl.href, options);
@@ -175,7 +200,7 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
       query.speedScale = utterance.rate;
       query.volumeScale = Math.max(0, Math.min(1, utterance.volume));
       stage = 'synthesis'; httpStatus = 0;
-      const response = await fetcher(`${VOICEVOX_BASE}/synthesis?speaker=${speaker}`, {
+      const response = await fetcher(`${base}/synthesis?speaker=${speaker}`, {
         ...options, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(query)
       });
       httpStatus = response.status;
@@ -286,7 +311,7 @@ export function createVoicevoxEnvironment({ environment = window, onStatus = () 
     clearTimeout: environment.clearTimeout.bind(environment)
   };
   onStatus({ phase: 'off', message: 'VOICEVOX未接続（この端末）' });
-  return { environment: adapted, connect, cloud, setBrowserFallback(value) { browserFallback = Boolean(value); } };
+  return { environment: adapted, connect, setPort, get port() { return port; }, cloud, setBrowserFallback(value) { browserFallback = Boolean(value); } };
 }
 
 export function createVoicevoxPreference({ voicevox, speech, environment = window,

@@ -156,6 +156,13 @@ button:disabled {
 .speech-voice select:disabled { opacity: .6; }
 .voicevox-control { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; font-size: 11px; }
 .voicevox-control button { flex: none; padding: 5px 6px; font-size: 11px; }
+.voicevox-port { display: inline-flex; align-items: center; gap: 4px; }
+.voicevox-port input {
+  width: 6.5em; height: 32px; padding: 4px 6px;
+  border: 1px solid #525863; border-radius: 6px; background: #303238; color: inherit;
+}
+.voicevox-port input:focus-visible { outline: 2px solid #c2eadc; outline-offset: 2px; }
+.voicevox-port input:disabled { opacity: .6; }
 .voicevox-control span { min-width: 0; overflow-wrap: anywhere; }
 .voicevox-control [data-phase="error"] { color: #ffb8a9; }
 .cloud-voicevox { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }

@@ -210,7 +210,7 @@ function updateSpeechUi(info) {
 }
 
 const voicevox = createVoicevoxEnvironment({ environment: window, onFallback: updateSpeechFallback, onStatus: info => {
-  $('voicevoxConnect').disabled = info.phase === 'connecting';
+  $('voicevoxConnect').disabled = $('voicevoxPort').disabled = info.phase === 'connecting';
   $('voicevoxStatus').textContent = info.message;
   $('voicevoxStatus').dataset.phase = info.phase;
 }, onCloudStatus(info) {
@@ -1091,6 +1091,18 @@ $('speechVoice').addEventListener('change', event => {
 });
 
 $('voicevoxConnect').addEventListener('click', () => { cloudVoicevox.disable(); void voicevoxPreference.connect(); });
+$('voicevoxPort').value = voicevox.port;
+$('voicevoxPort').addEventListener('change', event => {
+  const previous = voicevox.port;
+  if (!voicevox.setPort(event.target.value)) {
+    $('voicevoxStatus').textContent = `ポート番号は1〜65535で入力してください（${previous}のまま）`;
+    $('voicevoxStatus').dataset.phase = 'error';
+  } else if (voicevox.port !== previous) {
+    voicevoxPreference.cancelPending();
+    void voicevoxPreference.prepare();
+  }
+  event.target.value = voicevox.port;
+});
 $('browserSpeech').addEventListener('click', () => { cloudVoicevox.disable(); voicevoxPreference.setPreferred(false); updateSpeechFallback(null); });
 $('googleSpeech').addEventListener('click', event => {
   const id = event.currentTarget.value;

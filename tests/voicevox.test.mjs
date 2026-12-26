@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVoicevoxEnvironment, createVoicevoxPreference, voicevoxVoices, VOICEVOX_BASE } from '../js/voicevox.js';
+import { createVoicevoxEnvironment, createVoicevoxPreference, voicevoxVoices, voicevoxBase, voicevoxPort } from '../js/voicevox.js';
 import { createSpeechController } from '../js/speech.js';
 
 const speakers = [{ name: 'Test speaker', styles: [{ id: 2, name: 'Normal', type: 'talk' }, { id: 3, name: 'Singing', type: 'sing' }] }];
+const VOICEVOX_BASE = 'http://127.0.0.1:50021';
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-function harness(fetcher) {
+function harness(fetcher, saved = {}) {
   const requests = [], audio = [], nativePlayed = [], revoked = [], statuses = [], connections = [], fallbacks = [];
   const timers = new Map();
-  const storage = new Map();
+  const storage = new Map(Object.entries(saved));
   let id = 0;
   const browserVoice = { voiceURI: 'browser-ja', name: 'Browser Japanese', lang: 'ja-JP', localService: true };
   const native = { getVoices: () => [browserVoice], addEventListener() {}, cancel() {}, resume() {}, speak: value => nativePlayed.push(value) };
@@ -300,6 +301,39 @@ test('failed auto-discovery leaves browser speech usable without repeating netwo
   assert.match(h.fallbacks.at(-1).message, /VOICEVOXを起動して/);
 });
 
+test('only a valid port number is accepted and the host always stays on this device', () => {
+  assert.equal(voicevoxBase(), VOICEVOX_BASE);
+  assert.equal(voicevoxPort('50121'), 50121); assert.equal(voicevoxPort(' 1 '), 1); assert.equal(voicevoxPort(65535), 65535);
+  for (const value of ['', null, undefined, '0', '65536', '-1', '50021.5', '5e4', '50021/x', '50021@evil.test', 'evil.test:80']) {
+    assert.equal(voicevoxPort(value), null, String(value));
+  }
+  for (const saved of ['evil.test:80', '0', '']) assert.equal(harness(null, { qwVoicevoxPort: saved }).adapter.port, 50021);
+});
+
+test('a changed port is saved, drops the old engine voices and is used for every request', async () => {
+  const h = harness();
+  assert.equal(h.adapter.port, 50021); assert.equal(h.storage.has('qwVoicevoxPort'), false);
+  await h.adapter.connect();
+  const local = () => h.adapter.environment.speechSynthesis.getVoices().filter(voice => voice.voiceURI.startsWith('voicevox:')).length;
+  assert.equal(local(), 1);
+  assert.equal(h.adapter.setPort('abc'), false); assert.equal(h.adapter.setPort('50021'), true); assert.equal(local(), 1);
+  assert.equal(h.adapter.setPort('50121'), true);
+  assert.equal(local(), 0); assert.equal(h.storage.get('qwVoicevoxPort'), '50121');
+  assert.match(h.connections.at(-1).message, /ポート50121.*未接続/);
+  assert.equal(h.requests.length, 1, 'changing the port alone must not connect');
+
+  const pending = h.adapter.connect();
+  assert.equal(h.adapter.setPort('50122'), false, 'the port is fixed while connecting');
+  assert.equal(await pending, true);
+  assert.match(h.connections.at(-1).message, /ポート50121/);
+  h.controller.setVoice('voicevox:2'); h.controller.enable(); h.controller.say('模擬文。'); await flush();
+  assert.deepEqual(h.requests.slice(1).map(request => new URL(request.url).origin), Array(3).fill('http://127.0.0.1:50121'));
+  h.audio[0].onended();
+
+  const restored = harness(null, { qwVoicevoxPort: '50121' });
+  assert.equal(restored.adapter.port, 50121); assert.equal(restored.requests.length, 0);
+});
+
 test('connection failures name the next step: start the app, allow the browser, or fix engine CORS', async () => {
   const failWith = async (state, engineRunning = false, hostname = 'nekokun148.github.io') => {
     const h = harness((url, options) => {
@@ -315,7 +349,7 @@ test('connection failures name the next step: start the app, allow the browser, 
     assert.equal(h.connections.at(-1).phase, 'error'); assert.equal(h.timers.size, 0);
     return { message: h.connections.at(-1).message, probes: h.requests.filter(request => request.options.mode === 'no-cors').length };
   };
-  assert.match((await failWith('')).message, /VOICEVOXを起動してから/);
+  assert.match((await failWith('')).message, /ポート50021.*VOICEVOXを起動してから/);
   assert.match((await failWith('granted')).message, /VOICEVOXを起動してから/);
   assert.match((await failWith('granted', true)).message, /起動していますが.*CORS設定/);
   assert.match((await failWith('denied', false, '127.0.0.1')).message, /VOICEVOXを起動してから/);

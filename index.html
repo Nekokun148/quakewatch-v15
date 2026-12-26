@@ -14,7 +14,7 @@
   <header class="topbar">
     <div class="app-brand">
       <h1>QuakeWatch ver15</h1>
-      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.92</span>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.93</span>
       <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
     </div>
     <div class="header-tools">
@@ -31,7 +31,7 @@
     <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
     <p id="settingsResumeNotice" class="settings-resume" role="status" hidden>保存した音声ON設定があります。<button id="settingsResumeAudio" type="button">音声ONを復元</button></p>
     <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.92 / 更新日 2026-12-27</p>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.93 / 更新日 2026-12-27</p>
       <div class="settings-save">
         <button id="settingsSave" type="button">設定を保存</button>
         <button id="settingsClear" type="button">保存した設定を削除</button>
@@ -73,10 +73,12 @@
           <summary>このPCのVOICEVOX（任意）</summary>
           <div class="voicevox-control">
             <label class="alarm-toggle" title="このPCで起動中のVOICEVOXを使う場合のみON"><input id="voicevoxPrefer" type="checkbox" aria-describedby="voicevoxCompatibility">このPCのVOICEVOXを優先</label>
+            <label class="voicevox-port" title="VOICEVOXの標準は50021です">ポート<input id="voicevoxPort" type="number" min="1" max="65535" step="1" value="50021" inputmode="numeric" autocomplete="off" aria-describedby="voicevoxPortHint"></label>
             <button id="voicevoxConnect" type="button" aria-describedby="voicevoxCompatibility">このPCへ接続</button>
             <span id="voicevoxStatus" role="status" aria-live="polite">VOICEVOX未接続（この端末）</span>
           </div>
           <p id="voicevoxCompatibility" class="speech-status">端末内連携はPC限定・アプリ起動が必要です。クラウドではVOICEVOXアプリ不要です。</p>
+          <p id="voicevoxPortHint" class="speech-status">ポートは標準の50021のまま使えます。VOICEVOX側で変えた場合だけ同じ番号にしてください。</p>
         </details>
         <p id="speechStatus" class="speech-status" role="status" aria-live="polite">停止中</p>
       </div>
