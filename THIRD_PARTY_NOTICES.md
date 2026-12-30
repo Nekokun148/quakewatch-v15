@@ -12,11 +12,14 @@ Image colors are not exact numeric measurements or proof of an earthquake.
 
 Wolfx is an unofficial data provider. QuakeWatch consumes its JMA EEW channel
 for end-user display and notifications. The parser was checked against the
-Open API documentation updated 2026-11-16 and WebSocket documentation updated
-2026-11-19, including level-method compatibility values and regional PLUM fields.
+Open API documentation updated 2026-12-24 and WebSocket documentation updated
+2026-12-27, including level-method compatibility values and regional PLUM fields.
 Documentation: https://wolfx.jp/docs/open-api/
 WebSocket: https://wolfx.jp/docs/websocket/
 Terms: https://wolfx.jp/legal/terms/
+The terms updated 2026-12-27 let clients that connect directly to Wolfx be given
+to other people without individual permission if they name Wolfx Project as the
+source. Running a server that redistributes the data needs prior permission.
 
 ## Lucide Settings Icon
 

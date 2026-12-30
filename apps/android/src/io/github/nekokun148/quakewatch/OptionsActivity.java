@@ -2,9 +2,11 @@ package io.github.nekokun148.quakewatch;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
@@ -18,6 +20,9 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
 
 /** Settings for receiving while the app is closed. */
 @SuppressLint("UseSwitchCompatOrMaterialCode")
@@ -79,12 +84,36 @@ public final class OptionsActivity extends Activity {
 
     add(Screens.text(this, "予想最大震度5弱以上の緊急地震速報と津波警報は、アラームの音量で鳴ります。\n\n情報はWolfxを経由して受信します（原情報：気象庁）。通信の状態や端末の設定によって、届かないことや遅れることがあります。"
       + "このアプリだけに頼らず、携帯電話会社の緊急速報やテレビ・ラジオも使ってください。端末の設定で「強制停止」すると、次にアプリを開くまで受信できません。", 13, Screens.MUTED), 24);
+    button("このアプリについて・ライセンス", view -> about());
 
     ScrollView scroll = new ScrollView(this);
     scroll.addView(list);
     LinearLayout root = new LinearLayout(this);
     root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     Screens.show(this, root);
+  }
+
+  private void about() {
+    TextView text = Screens.text(this, "", 13, Screens.TEXT);
+    try {
+      text.setText("QuakeWatch for Android " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName + "\n" + Screens.PUBLIC_SITE
+        + "\n\n" + asset("ABOUT.md") + "\n――――――――――\nTHIRD_PARTY_NOTICES.md\n\n" + asset("THIRD_PARTY_NOTICES.md"));
+    } catch (IOException | PackageManager.NameNotFoundException impossible) { throw new IllegalStateException(impossible); }
+    text.setTextIsSelectable(true);
+    int space = Screens.dp(this, 20);
+    text.setPadding(space, space, space, space);
+    ScrollView scroll = new ScrollView(this);
+    scroll.addView(text);
+    new AlertDialog.Builder(this).setTitle("このアプリについて").setView(scroll).setPositiveButton("閉じる", null).show();
+  }
+
+  private String asset(String name) throws IOException {
+    try (InputStream in = getAssets().open("web/" + name)) {
+      ByteArrayOutputStream out = new ByteArrayOutputStream();
+      byte[] part = new byte[8192];
+      for (int read; (read = in.read(part)) > 0; ) out.write(part, 0, read);
+      return out.toString("UTF-8").replace("\r", "");
+    }
   }
 
   private <T extends View> T add(T view, int space) {

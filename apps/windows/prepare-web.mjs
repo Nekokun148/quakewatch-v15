@@ -22,6 +22,8 @@ export async function prepareWeb(target) {
     else if (EMPTY[path]) await writeFile(destination, EMPTY[path]);
     else await copyFile(new URL(path, root), destination);
   }
+  // Both apps show this next to the licences.
+  await copyFile(new URL('apps/ABOUT.md', root), resolve(target, 'ABOUT.md'));
   return APP_FILES.length;
 }
 

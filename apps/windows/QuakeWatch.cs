@@ -343,8 +343,8 @@ namespace QuakeWatch
         private void ShowAbout()
         {
             var text = new StringBuilder("QuakeWatch for Windows " + Application.ProductVersion + "\n" + PublicSite + "\n");
-            foreach (var name in new[] { "WebView2-LICENSE.txt", "WebView2-NOTICE.txt", "web/THIRD_PARTY_NOTICES.md" })
-                text.Append("\n――――――――――――――――\n" + name.Replace("web/", "") + "\n\n" + Encoding.UTF8.GetString(Package.Find(name)).TrimStart('\uFEFF') + "\n");
+            foreach (var name in new[] { "web/ABOUT.md", "WebView2-LICENSE.txt", "WebView2-NOTICE.txt", "web/THIRD_PARTY_NOTICES.md" })
+                text.Append("\n――――――――――――――――\n" + (name == "web/ABOUT.md" ? "このアプリについて" : name.Replace("web/", "")) + "\n\n" + Encoding.UTF8.GetString(Package.Find(name)).TrimStart('\uFEFF') + "\n");
             var about = new Form { Text = "QuakeWatch - バージョンとライセンス", Icon = Icon, ClientSize = new Size(640, 520), StartPosition = FormStartPosition.CenterScreen, AutoScaleMode = AutoScaleMode.Dpi };
             var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.White,
                 Text = text.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n") };

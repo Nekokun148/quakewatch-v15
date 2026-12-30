@@ -1,5 +1,6 @@
 // Builds the Android app with the official SDK tools only: no Gradle, no app libraries.
-//   node apps/android/build.mjs [--test-feed ws://10.0.2.2:9148]
+//   node apps/android/build.mjs [--release] [--test-feed ws://10.0.2.2:9148]
+// apps/release.ps1 makes the release key and passes it on.
 import { spawnSync } from 'node:child_process';
 import { copyFile, cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -54,11 +55,12 @@ async function findSdk() {
   throw new Error(`Android SDK not found. Install platforms;android-${PLATFORM} and build-tools;${BUILD_TOOLS}, then set ANDROID_HOME.`);
 }
 
-async function signingKey() {
+async function signingKey(release) {
   if (process.env.QUAKEWATCH_KEYSTORE) {
     if (!process.env.QUAKEWATCH_KEYSTORE_PASS) throw new Error('Set QUAKEWATCH_KEYSTORE_PASS for the release key.');
     return { path: process.env.QUAKEWATCH_KEYSTORE, pass: 'env:QUAKEWATCH_KEYSTORE_PASS', kind: 'release key' };
   }
+  if (release) throw new Error('A release needs QUAKEWATCH_KEYSTORE: a debug key is different on every computer, so nobody could update the app.');
   // The standard debug key: fine for trying the app, not for giving it to other people.
   const path = join(homedir(), '.android', 'debug.keystore');
   if (!await exists(path)) {
@@ -69,9 +71,9 @@ async function signingKey() {
   return { path, pass: 'pass:android', kind: 'debug key' };
 }
 
-export async function buildApp({ testFeed = '' } = {}) {
+export async function buildApp({ testFeed = '', release = false } = {}) {
   if (testFeed && !/^wss?:\/\/[\w.:-]+$/.test(testFeed)) throw new Error('Invalid test feed');
-  const sdk = await findSdk(), tools = join(sdk, 'build-tools', BUILD_TOOLS), jar = join(sdk, 'platforms', `android-${PLATFORM}`, 'android.jar');
+  const key = await signingKey(release), sdk = await findSdk(), tools = join(sdk, 'build-tools', BUILD_TOOLS), jar = join(sdk, 'platforms', `android-${PLATFORM}`, 'android.jar');
   const tool = name => join(tools, process.platform === 'win32' ? name + '.exe' : name);
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const dist = join(here, 'dist'), work = join(dist, testFeed ? 'work-test' : 'work');
@@ -106,15 +108,17 @@ export async function buildApp({ testFeed = '' } = {}) {
   // aapt2 would store the page's paths with backslashes on Windows, where phones could not find them.
   run(jdkTool('jar'), ['--update', '--no-manifest', '--file', base, '-C', join(work, 'dex'), 'classes.dex', '-C', work, 'assets']);
 
-  const key = await signingKey(), name = testFeed ? 'QuakeWatch-Android-test.apk' : `QuakeWatch-Android-${version}.apk`, output = join(dist, name);
+  const name = testFeed ? 'QuakeWatch-Android-test.apk' : `QuakeWatch-Android-${version}.apk`, output = join(dist, name);
   run(tool('zipalign'), ['-f', '-P', '16', '4', base, join(work, 'aligned.apk')]);
   run(jdkTool('java'), ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--v4-signing-enabled', 'false', '--ks', key.path, '--ks-pass', key.pass, '--out', output, join(work, 'aligned.apk')]);
   run(jdkTool('java'), ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--min-sdk-version', String(MIN_API), output]);
-  return { output, files, key: key.kind, size: (await stat(output)).size };
+  const certificate = run(jdkTool('java'), ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--print-certs', output]);
+  if (release && /CN=Android Debug/.test(certificate)) throw new Error('This is a debug key, not a release key.');
+  return { output, files, key: key.kind, fingerprint: /certificate SHA-256 digest: (\w+)/.exec(certificate)[1], size: (await stat(output)).size };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const at = process.argv.indexOf('--test-feed');
-  const result = await buildApp({ testFeed: at > 0 ? process.argv[at + 1] || '' : '' });
-  console.log(`Android app: ${result.output} (${(result.size / 1e6).toFixed(1)} MB, ${result.files} web files, ${result.key})`);
+  const result = await buildApp({ testFeed: at > 0 ? process.argv[at + 1] || '' : '', release: process.argv.includes('--release') });
+  console.log(`Android app: ${result.output} (${(result.size / 1e6).toFixed(1)} MB, ${result.files} web files, ${result.key})\nSigning certificate SHA-256: ${result.fingerprint}`);
 }

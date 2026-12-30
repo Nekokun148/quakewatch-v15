@@ -65,6 +65,27 @@ test('the Windows app is one file that carries its page, libraries and licences'
   for (const name of ['WebView2-LICENSE.txt', 'WebView2-NOTICE.txt']) assert.ok(source.includes(name) && script.includes(name));
 });
 
+test('both apps say where their information comes from, and hide the feed that only answers the website', async () => {
+  const [about, windows, android, html, css] = await Promise.all(['apps/ABOUT.md', 'apps/windows/QuakeWatch.cs',
+    'apps/android/src/io/github/nekokun148/quakewatch/OptionsActivity.java', 'index.html', 'css/style.css'].map(read));
+  for (const text of ['Wolfx Project', 'https://wolfx.jp/', '気象庁', 'YDITS', '防災科研', 'tts.quest']) assert.ok(about.includes(text), text);
+  assert.match(windows, /new\[\] \{ "web\/ABOUT\.md", "WebView2-LICENSE\.txt", "WebView2-NOTICE\.txt", "web\/THIRD_PARTY_NOTICES\.md" \}/);
+  assert.ok(android.includes('asset("ABOUT.md")') && android.includes('asset("THIRD_PARTY_NOTICES.md")'));
+  assert.ok(html.includes('id="taiwanSummary"') && css.includes('[data-qw-app="true"] :is(#taiwanReports, #taiwanSummary) { display: none; }'));
+});
+
+test('a release is signed with a kept key whose password is never stored', async () => {
+  const [script, build, ignore] = await Promise.all(['apps/release.ps1', 'apps/android/build.mjs', '.gitignore'].map(read));
+  // Windows PowerShell reads Japanese correctly only when the file starts with a byte order mark.
+  assert.equal(script.codePointAt(0), 0xfeff);
+  assert.match(script, /Read-Host \$Prompt -AsSecureString/);
+  assert.match(script, /finally \{\s*\$env:QUAKEWATCH_KEYSTORE_PASS = \$given/);
+  assert.match(script, /if \(-not \(Test-Path \$key\)\) \{/, 'an existing key is never replaced');
+  assert.match(script, /build\.mjs" --release/);
+  assert.match(build, /if \(release\) throw new Error\(/);
+  for (const text of ['release/', '*.p12']) assert.ok(ignore.split(/\r?\n/).includes(text), text);
+});
+
 test('the app opens the map page in its own muted window, and the web version never shows that button', async () => {
   const [source, html, css] = await Promise.all(['apps/windows/QuakeWatch.cs', 'index.html', 'css/style.css'].map(read));
   const site = source.match(/PublicSite = "([^"]+)"/)[1];

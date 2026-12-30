@@ -37,6 +37,7 @@ Wolfxは非公式サービスです。参考表示であり、公式の防災情
 - 設定と、Windowsがファイルとしてしか読み込めない部品1つ（WebView2Loader.dll）は `%LOCALAPPDATA%\QuakeWatchJP` に置きます。部品は起動のたびにexe内のものと照合します。
 - 軽量表示の画面はアプリに同梱しています。待ち受ける通信ポートは開きません。VOICEVOXへの接続先はこのPC（127.0.0.1）だけです。
 - 必要なもの：64ビット版のWindows 10／11と、Microsoft Edge WebView2 ランタイム（Windows 11には標準で入っています）。
+- 通知領域のメニューの「バージョンとライセンス」に、情報の入手元、通信先、使用部品のライセンスを表示します（`apps/ABOUT.md` と `THIRD_PARTY_NOTICES.md`）。
 - 実行ファイルに発行元の署名がないため、ほかのPCで初めて開くときにWindowsの確認画面が出ることがあります。
 
 ビルドにはWindows標準のC#コンパイラーとNode.jsを使います。初回だけ、Microsoftの `Microsoft.Web.WebView2`（約10MB）をnuget.orgから取得し、SHA-256を確認します。
@@ -67,6 +68,7 @@ Windows版とAndroid版の「地図を開く」は、公開中のWeb版を `?vie
 - 画面の「警報音」は、アプリを開いている間だけ鳴るWeb版と同じ機能です。ONにすると、通知の音と重なることがあります。
 - 確定した地震情報（各地の震度）と、Wolfxが使えないときの別の配信元への切り替えは、アプリを開いている間だけ動きます。
 - 位置情報・カメラ・ファイルなどの権限は使いません。
+- 「通知の設定」の「このアプリについて・ライセンス」に、情報の入手元、通信先、使用部品のライセンスを表示します。
 - アプリの大きさは約1MBです。地図専用のデータは入れていません。Android 10以上では、アプリの画面を離れると表示用のプロセスを終わらせ、受信サービスだけを残します。
 
 ビルドにはJDK 17以上、Node.js、Android SDKの `platforms;android-36` と `build-tools;36.0.0` を使います。GradleとAndroid Studioは不要です。
@@ -75,9 +77,22 @@ Windows版とAndroid版の「地図を開く」は、公開中のWeb版を `?vie
 node apps\android\build.mjs
 ```
 
-`apps/android/dist/QuakeWatch-Android-<版>.apk` ができます。何も指定しないと試用向けのデバッグ鍵で署名します。ほかの人へ配るときは、`QUAKEWATCH_KEYSTORE` と `QUAKEWATCH_KEYSTORE_PASS` に自分の鍵を指定してください。鍵をなくすと、同じアプリとして更新できなくなります。鍵とパスワードはリポジトリへ入れないでください。
+`apps/android/dist/QuakeWatch-Android-<版>.apk` ができます。何も指定しないと試用向けのデバッグ鍵で署名します。ほかの人へ配るファイルは、次の「配布用ファイルを作る」の手順で作ってください。
 
 `--test-feed ws://10.0.2.2:9148` を付けると、配信元を模擬サーバーに替えた別アプリ（QuakeWatch 試験用）を作ります。
+
+## 配布用ファイルを作る
+
+```powershell
+powershell -ExecutionPolicy Bypass -File apps\release.ps1
+```
+
+`release/<版>/` に `QuakeWatch.exe`、`QuakeWatch-Android-<版>.apk`、`SHA256SUMS.txt` を作ります。アップロードはしません。`-WindowsOnly` を付けるとWindows版だけを作ります。
+
+- 初回は、Android版の署名鍵を `%USERPROFILE%\QuakeWatch-key` に作ります。パスワードは作者が入力し、どこにも保存しません。鍵かパスワードをなくすと、配ったアプリを更新できなくなります。鍵のファイルは別の場所にもコピーし、リポジトリへ入れないでください。
+- デバッグ鍵の試用版が入っている端末では、先に試用版をアンインストールしてください。署名が違うため上書きできません。
+- Androidでは、作者の登録がないアプリの導入が制限されます（2026-09-30からブラジル・インドネシア・シンガポール・タイの一部ストア、2027年に全世界）。対象になった端末へ配るには、[Android Developer Console](https://developer.android.com/developer-verification)で作者・パッケージ名・署名鍵を登録します。
+- 「地図を開く」が表示する観測画像とP波・S波の円は公開サイト側の機能です。アプリの配布が防災科研の許可の範囲に入ること、P波・S波の円に予報業務許可が要るかどうかを、配布の前に確認してください。
 
 ## 地図UI
 

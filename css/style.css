@@ -891,6 +891,8 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
 [data-qw-view="light"] :is(.map-panel, .location-control, .monitor-change-panel, #tsunamiMapStatus, #distantFocus, #eewWaveStatus),
 [data-qw-view="light"] [aria-labelledby="tremHeading"] { display: none; }
 [data-qw-app="true"] .view-switch, [data-qw-app="false"] .app-map { display: none; }
+/* The relay answers only the public website, so this could never connect inside the apps. */
+[data-qw-app="true"] :is(#taiwanReports, #taiwanSummary) { display: none; }
 .app-map { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid #56b6c4; border-radius: 6px; background: #163f4c; color: #c3f5fa; font-weight: 700; text-decoration: none; white-space: nowrap; }
 [data-qw-view="light"] .layout { display: block; height: auto; min-height: 0; }
 [data-qw-view="light"] .side-panel { display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; border: 0; overflow: visible; }

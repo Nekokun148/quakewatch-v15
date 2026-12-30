@@ -11,3 +11,8 @@ apps/windows/packages/
 js/local/
 audio/eew-alarm.mp3
 Start-QuakeWatch.cmd
+# Files for distribution, and signing keys.
+release/
+*.p12
+*.jks
+*.keystore
