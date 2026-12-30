@@ -260,11 +260,9 @@ test('documented millisecond-string heartbeat keeps one socket alive and ignores
     assert.equal([...timers.keys()][0], timer);
   }
   send({ type: 'heartbeat', timestamp: String(fixedNow), ver: 1, id: 'TEST-ONLY' });
-  assert.deepEqual(ws.sent, ['query_jmaeew', 'ping']);
+  assert.deepEqual(ws.sent, ['query_jmaeew'], 'Wolfx heartbeats need no answer');
   assert.equal(statuses.at(-1).phase, 'live');
   assert.equal([...timers.values()][0].delay, 90000);
-  send({ type: 'pong', timestamp: String(fixedNow) });
-  assert.deepEqual(ws.sent, ['query_jmaeew', 'ping']);
   for (const invalid of [null, [], true, 42]) assert.doesNotThrow(() => send(invalid));
   assert.equal(statuses.at(-1).phase, 'error');
   send({ type: 'heartbeat', timestamp: String(fixedNow) });

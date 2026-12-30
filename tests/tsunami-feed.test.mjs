@@ -24,7 +24,8 @@ function harness(t,{fetcher=async()=>({ok:true,json:async()=>raw()}),background}
   return {feed,environment,document,events,timers,intervals,sockets,data,status,calls,
     advance:ms=>{clock+=ms;},fire,
     message(value,index=0){sockets[index].onmessage({data:typeof value==='string'?value:JSON.stringify(value)});},
-    check(){[...intervals.values()].find(v=>v.delay===1000).fn();}};
+    check(){[...intervals.values()].find(v=>v.delay===1000).fn();},
+    async tick(){[...intervals.values()].find(v=>v.delay===30000).fn();await flush();}};
 }
 test('one HTTP snapshot and one socket are reused; cache query and heartbeat match the provider contract',async t=>{
   const h=harness(t);h.feed.start();h.feed.start();await flush();
@@ -32,7 +33,7 @@ test('one HTTP snapshot and one socket are reused; cache query and heartbeat mat
   assert.equal(h.calls[0].options.cache,'no-store');assert.equal(h.sockets.length,1);
   h.sockets[0].onopen();assert.deepEqual(h.sockets[0].sent,['query_jmatsunami']);
   h.message({type:'heartbeat',timestamp:String(base)});
-  assert.deepEqual(h.sockets[0].sent,['query_jmatsunami','ping']);
+  assert.deepEqual(h.sockets[0].sent,['query_jmatsunami'],'Wolfx heartbeats need no answer');
   assert.equal(h.data.at(-1).level,'forecast');
   assert.equal([...h.timers.values()].some(v=>v.delay===90000),true);
 });
@@ -51,6 +52,17 @@ test('WebSocket changes render immediately and older HTTP or socket reports cann
   h.message({...raw(),type:'jma_tsunami'});assert.equal(h.data.at(-1).level,'major_warning');
   h.advance(30000);await h.feed.poll();assert.equal(h.data.at(-1).level,'major_warning');
   assert.equal(h.calls.length,2);
+});
+test('HTTP is asked only while the socket does not deliver, and again before the last report loses its trust',async t=>{
+  const h=harness(t);h.feed.start();await flush();assert.equal(h.calls.length,1);
+  h.advance(30000);await h.tick();assert.equal(h.calls.length,2,'nothing was pushed yet');
+  h.message({...raw(),type:'jma_tsunami'});
+  for(let i=0;i<2;i++){h.advance(30000);await h.tick();}
+  assert.equal(h.calls.length,2);
+  h.message({type:'heartbeat',timestamp:base+90000});h.advance(30000);await h.tick();
+  assert.equal(h.calls.length,3,'a heartbeat alone is not a report');
+  h.message({...raw(),type:'jma_tsunami'});h.sockets[0].onerror();await flush();
+  h.advance(30000);await h.tick();assert.equal(h.calls.length,4,'a lost connection falls back at once');
 });
 test('invalid packets preserve the last received warning while reporting errors, then expire normally',async t=>{
   const h=harness(t);h.feed.start();await flush();

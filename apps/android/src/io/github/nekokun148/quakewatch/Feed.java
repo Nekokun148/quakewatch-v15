@@ -118,14 +118,13 @@ final class Feed {
       if (data == null) continue;
       long now = System.currentTimeMillis();
       Object kind = data.get("type");
-      if ("heartbeat".equals(kind) || "pong".equals(kind)) {
+      if ("heartbeat".equals(kind)) { // Sent every minute; Wolfx asks for no answer.
         Long stamp = stamp(data.get("timestamp"));
         if (stamp == null) continue;
         // Freshness is judged by this phone's clock, so a wrong clock must not look like a working connection.
         if (Math.abs(now - stamp) > SILENCE) { report(State.CLOCK); continue; }
         deadline = listener.clock() + SILENCE;
         live();
-        if ("heartbeat".equals(kind)) current.send("ping");
       } else if (type.equals(kind)) {
         try { listener.onReport(data, now); } catch (IllegalArgumentException undocumented) { continue; }
         deadline = listener.clock() + SILENCE;

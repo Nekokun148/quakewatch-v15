@@ -74,12 +74,11 @@ export function createWolfxFeed({ environment = window, onData = () => {}, onSta
       let data;
       try { data = JSON.parse(event.data); } catch { status('error', '受信JSON不正'); return; }
       if (!data || typeof data !== 'object' || Array.isArray(data)) { status('error', '受信JSONの形式不正'); return; }
-      if (data.type === 'heartbeat' || data.type === 'pong') {
+      if (data.type === 'heartbeat') { // Sent every minute; Wolfx asks for no answer.
         const timestamp = typeof data.timestamp === 'number' ||
           (typeof data.timestamp === 'string' && /^\d+$/.test(data.timestamp)) ? Number(data.timestamp) : NaN;
         if (!Number.isSafeInteger(timestamp) || Math.abs(now() - timestamp) > 90000) return;
         failures = 0; watch(90000); status('live', '優先接続・速報待機（受信後すぐ反映）');
-        if (data.type === 'heartbeat') { try { ws.send('ping'); } catch { fail(); } }
         return;
       }
       if (data.type !== 'jma_eew') return;
