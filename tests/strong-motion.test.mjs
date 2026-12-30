@@ -185,6 +185,27 @@ test('returning to a visible tab resumes the monitor immediately without duplica
   assert.equal(h.calls.length, 1);
 });
 
+test('an image from before the page was hidden is not still called live when the page returns', async () => {
+  const h = harness(), handlers = {}, statuses = [];
+  let clock = Date.parse(snapshot.observedAt), release;
+  h.environment.Date = { now: () => clock };
+  h.environment.document.addEventListener = (type, fn) => { handlers[type] = fn; };
+  const answer = { ok: true, json: async () => snapshot }, queue = [() => answer, () => answer, () => new Promise(resolve => { release = resolve; })];
+  const controller = createStrongMotionController({ apiBase: 'api/strong-motion/', environment: h.environment,
+    fetcher: async () => queue.shift()(), onStatus: (phase, text) => statuses.push([phase, text]) });
+  controller.start('intensity'); await flush(); await flush();
+  assert.equal(statuses.at(-1)[0], 'live');
+  h.environment.document.hidden = true; handlers.visibilitychange(); clock += 3000;
+  h.environment.document.hidden = false; handlers.visibilitychange(); await flush();
+  assert.equal(statuses.at(-1)[0], 'live', 'a quick look at another tab changes nothing');
+  h.environment.document.hidden = true; handlers.visibilitychange(); clock += 540000;
+  h.environment.document.hidden = false; handlers.visibilitychange();
+  assert.deepEqual(statuses.at(-1), ['loading', '最新の観測画像を取得中']);
+  await flush(); release(answer); await flush();
+  assert.equal(statuses.at(-1)[0], 'delayed');
+  controller.stop();
+});
+
 test('visible-tab resume and manual ticks never bypass relay rate limits', async () => {
   const h = harness(), handlers = {};
   h.environment.document.addEventListener = (type, fn) => { handlers[type] = fn; };

@@ -216,15 +216,18 @@ function spokenEpicenter(name) {
   return `震源地は${String(name).replace(/^(北海道|東京都|京都府|大阪府|.{2,3}?県)(?!(?:沖|地方)$)(?=.)/, '$1、')}です。`;
 }
 
+const SPOKEN_SCALE = 30;
+
 export function quakeAnnouncement(data, scaleText) {
   const q = data.earthquake || {};
   const h = q.hypocenter || {};
   const parts = ['地震情報。', spokenEpicenter(h.name), `最大震度は${scaleText(q.maxScale)}です。`];
   if (h.magnitude != null && Number(h.magnitude) >= 0) parts.push(`マグニチュード${h.magnitude}。`);
   if (h.depth != null && Number(h.depth) >= 0) parts.push(`震源の深さは${h.depth}キロメートルです。`);
-  const points = [...(data.points || [])].filter(p => Number(p.scale) >= 10).sort((a, b) => Number(b.scale) - Number(a.scale));
-  const names = [...new Set(points.map(p => `${p.pref || ''}${p.addr || ''}`).filter(Boolean))];
-  if (names.length) parts.push(`震度が観測された地域は、${names.slice(0, 8).join('、')}${names.length > 8 ? `、ほか${names.length - 8}地域` : ''}です。`);
+  // Read the JMA region names (such as 根室地方南部), strongest first, and only where the observed intensity is 3 or more.
+  const points = [...(data.points || [])].filter(p => Number(p.scale) >= SPOKEN_SCALE).sort((a, b) => Number(b.scale) - Number(a.scale));
+  const names = [...new Set(points.map(p => p.area || `${p.pref || ''}${p.addr || ''}`.replaceAll('＊', '')).filter(Boolean))];
+  if (names.length) parts.push(`震度3以上を観測した地域は、${names.slice(0, 8).join('、')}${names.length > 8 ? `、ほか${names.length - 8}地域` : ''}です。`);
   return parts.join('');
 }
 

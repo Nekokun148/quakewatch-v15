@@ -327,17 +327,31 @@ test('long announcements retain their text in bounded chunks', () => {
 });
 
 for (const scale of [10, 20]) {
-  test(`weak intensity ${scale / 10} includes observed regions`, () => {
+  test(`weak intensity ${scale / 10} is announced without a region list`, () => {
     const text = quakeAnnouncement({
       earthquake: { maxScale: scale, hypocenter: { name: '東京湾', magnitude: 2.1, depth: 10 } },
       points: [{ pref: '東京都', addr: '千代田区', scale }]
     }, value => String(value / 10));
     assert.match(text, new RegExp(`最大震度は${scale / 10}`));
-    assert.match(text, /東京都千代田区/);
+    assert.doesNotMatch(text, /千代田区|観測した地域/);
     assert.match(text, /マグニチュード2.1/);
     assert.match(text, /深さは10キロ/);
   });
 }
+
+test('only regions with an observed intensity of 3 or more are read, once each and strongest first', () => {
+  const point = (pref, area, addr, scale) => ({ pref, area, addr, scale });
+  const text = quakeAnnouncement({ earthquake: { maxScale: 50, hypocenter: { name: '北海道東方沖' } }, points: [
+    point('青森県', '青森県津軽北部', '青森市花園', 30), point('岩手県', '岩手県内陸南部', '花巻市大迫町', 20),
+    point('北海道', '根室地方中部', '別海町本別海＊', 45), point('北海道', '根室地方中部', '別海町常盤', 50),
+    point('北海道', '釧路地方中南部', '釧路市音別町', 40)
+  ] }, () => '5強');
+  assert.ok(text.endsWith('震度3以上を観測した地域は、根室地方中部、釧路地方中南部、青森県津軽北部です。'), text);
+  const many = quakeAnnouncement({ earthquake: { maxScale: 30 }, points: Array.from({ length: 11 }, (_, i) => point('', `地域${i}`, '', 30)) }, () => '3');
+  assert.match(many, /地域7、ほか3地域です。$/);
+  assert.match(quakeAnnouncement({ earthquake: { maxScale: 30 }, points: [{ pref: '東京都', addr: '千代田区大手町＊', scale: 30 }] }, () => '3'),
+    /震度3以上を観測した地域は、東京都千代田区大手町です。$/);
+});
 
 test('unknown magnitude and depth are not read as negative numbers', () => {
   const text = quakeAnnouncement({ earthquake: { hypocenter: { magnitude: -1, depth: -1 } } }, () => '不明');

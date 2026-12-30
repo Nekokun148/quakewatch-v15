@@ -33,7 +33,8 @@ test('the light view skips the map, monitor images and location but not the aler
   assert.match(app, /if \(lightView\) strongMotion\.start = \(\) => \{\};/);
   assert.match(app, /if \(lightView\) autoLocation = false;\s*if \(autoLocation\) locationControl\.start\(\);/);
   const uses = app.split(/\r?\n/).filter(line => /\blightView\b/.test(line));
-  assert.equal(uses.length, 7);
+  assert.match(app, /if \(!lightView\) state\.replay = mountQuakeReplay\(/);
+  assert.equal(uses.length, 9);
   assert.ok(uses.every(line => !/alarm|speech|wolfx|ydits|dmdata|observationFeed|hazards/i.test(line)));
 });
 

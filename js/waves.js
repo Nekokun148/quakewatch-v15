@@ -9,6 +9,9 @@ export function waveDistances(origin, now, depthKm = 0) {
   return { age, p: surfaceRadius(age * 6), s: surfaceRadius(age * 3.5) };
 }
 
+// The same straight-line estimate as the S circle, solved for one place: metres / (3.5 m per millisecond).
+export const sWaveArrival = (distance, depthKm = 0) => Math.hypot(distance, depthKm * 1000) / 3.5;
+
 export function animateWaves({ origin, depthKm = 0, update, finish = () => {}, environment = window }) {
   let frame;
   let stopped = false;

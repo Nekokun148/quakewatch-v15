@@ -36,19 +36,19 @@ export function measuredPoints(points = []) {
   return [...unique.values()].sort((a, b) => Number(b.scale) - Number(a.scale));
 }
 
+export function groundDistance(from, to) {
+  const radians = degrees => degrees * Math.PI / 180;
+  const a = Math.sin(radians(to.lat - from.lat) / 2) ** 2
+    + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat))
+    * Math.sin(radians(to.lng - from.lng) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+}
+
 export function observationCircle(points = []) {
   const stations = measuredPoints(points);
   if (!stations.length) return null;
   const center = stations[0];
-  const radians = degrees => degrees * Math.PI / 180;
-  let radius = 0;
-  for (const station of stations) {
-    const a = Math.sin(radians(station.lat - center.lat) / 2) ** 2
-      + Math.cos(radians(center.lat)) * Math.cos(radians(station.lat))
-      * Math.sin(radians(station.lng - center.lng) / 2) ** 2;
-    const distance = 2 * 6371000 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
-    radius = Math.max(radius, distance);
-  }
+  const radius = Math.max(...stations.map(station => groundDistance(center, station)));
   return { lat: center.lat, lng: center.lng, radius, count: stations.length };
 }
 
@@ -123,7 +123,7 @@ export function parseJmaQuake(document) {
           const scale = JMA_SCALES[station.Int];
           if (!scale) continue;
           points.push({
-            code: station.Code, pref: pref.Name, addr: station.Name, scale, isArea: false,
+            code: station.Code, pref: pref.Name, area: area.Name, addr: station.Name, scale, isArea: false,
             latitude: station.latlon?.lat, longitude: station.latlon?.lon
           });
         }
@@ -152,6 +152,17 @@ export function parseJmaQuake(document) {
   };
 }
 
+const DETAIL_FILE = /^\d+_\d+_VXSE[\w]+_\d+\.json$/;
+
+export async function fetchQuakeDetail(file, fetcher = fetch) {
+  if (!DETAIL_FILE.test(file || '')) throw new Error('file');
+  const response = await fetcher(JMA_QUAKE_BASE + file, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+  if (!response.ok) throw new Error('detail');
+  const quake = parseJmaQuake(await response.json());
+  if (!quake) throw new Error('format');
+  return quake;
+}
+
 export function jmaQuakeHistory(list) {
   const latest = new Map();
   const entries = list.filter(entry => entry?.ttl === '震源・震度情報' && entry.eid && parseReportTime(entry.rdt))
@@ -163,6 +174,7 @@ export function jmaQuakeHistory(list) {
     const coordinate = /^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?\/$/.exec(entry.cod || '');
     return {
       id: `jma-history-${entry.eid}`,
+      detail: DETAIL_FILE.test(entry.json || '') ? entry.json : '',
       earthquake: {
         time: entry.at, maxScale: JMA_SCALES[entry.maxi] ?? -1,
         hypocenter: {
@@ -195,14 +207,11 @@ export function createObservationFeed({ fetcher = fetch, onData = () => {}, onSt
       listReady = true;
       onBulletins(list);
       onHistory(jmaQuakeHistory(list));
-      const item = list.filter(entry => entry.ttl === '震源・震度情報' && entry.ift !== '取消' && /^\d+_\d+_VXSE[\w]+_\d+\.json$/.test(entry.json || ''))
+      const item = list.filter(entry => entry.ttl === '震源・震度情報' && entry.ift !== '取消' && DETAIL_FILE.test(entry.json || ''))
         .sort((a, b) => parseReportTime(b.rdt) - parseReportTime(a.rdt))[0];
       if (!item) { onStatus('empty', '観測震度の発表なし'); return; }
       if (item.json !== lastFile) {
-        const response = await fetcher(JMA_QUAKE_BASE + item.json, { cache: 'no-store', signal: AbortSignal.timeout(12000) });
-        if (!response.ok) throw new Error('detail');
-        const quake = parseJmaQuake(await response.json());
-        if (!quake) throw new Error('format');
+        const quake = await fetchQuakeDetail(item.json, fetcher);
         onData(quake, { silent: !initialized });
         lastFile = item.json;
       }

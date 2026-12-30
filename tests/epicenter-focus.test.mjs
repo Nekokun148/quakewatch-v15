@@ -110,3 +110,24 @@ test('resize preserves the epicenter view and Japan view resets the fallback vie
   assert.deepEqual(boxes, [['viewBox', '0 0 1000 1000']]);
   assert.ok(PUBLIC_FILES.includes('js/epicenter-focus.js'));
 });
+
+test('the Japan view is fitted before its limits return, so a wide screen is not pulled west', async () => {
+  const source = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
+  const steps = [], bounds = { limits: [], extend(point) { this.limits.push(point); return this; } };
+  const map = { setMaxBounds: value => steps.push(['limits', value]), invalidateSize: () => steps.push(['size']),
+    fitBounds: area => steps.push(['fit', area]), getBounds: () => { steps.push(['read']); return bounds; } };
+  const context = vm.createContext({ preserveMapView: true, state: { leafletMap: map }, $: () => ({ hidden: false }),
+    MAP_BOUNDS: { north: 46.8, south: 24, west: 122, east: 149.6 }, document: { querySelector: () => ({ offsetHeight: 16, style: { setProperty() {} } }) } });
+  vm.runInContext(source.slice(source.indexOf('function fitJapanView('), source.indexOf('function loadMap(')), context);
+  context.fitJapanView();
+  assert.deepEqual(steps.map(step => step[0]), ['limits', 'size', 'fit', 'read', 'limits']);
+  assert.equal(steps[0][1], null);
+  assert.equal(steps[4][1], bounds, 'the limits must include the whole fitted view');
+  assert.deepEqual(JSON.parse(JSON.stringify(bounds.limits)), [[14, 112], [56.8, 159.6]]);
+  assert.equal(source.split('.setMaxBounds([[').length, 1);
+  const land = JSON.parse(await readFile(new URL('../data/basemap.geojson', import.meta.url), 'utf8'));
+  const longitudes = land.features.flatMap(feature => feature.geometry.coordinates.flat(Infinity).filter((_, index) => index % 2 === 0));
+  const fade = JSON.parse(source.match(/const BASEMAP_FADE = \{ bounds: (\[\[.*?\]\]),/)[1]);
+  const west = longitudes.reduce((least, value) => Math.min(least, value), 180);
+  assert.ok(fade[0][1] < west && west < fade[1][1] && fade[1][1] < 122, 'the fade must cover the data edge but not Japan');
+});

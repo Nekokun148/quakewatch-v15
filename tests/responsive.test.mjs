@@ -40,15 +40,15 @@ test('compact header starts with settings closed while retaining audio, cloud an
   assert.match(css, /\.region\s*\{[^}]*border-radius: 0;[^}]*background: transparent/);
 });
 
-test('settings toggle and Escape update accessibility and map space without any audio or feed actions', () => {
+test('settings toggle and Escape update accessibility without any audio or feed actions', () => {
   const handlers = {}, attributes = {};
-  let layouts = 0, focused = 0, prevented = 0;
+  let focused = 0, prevented = 0;
   const button = { setAttribute: (key, value) => { attributes[key] = value; }, focus: () => focused++,
     addEventListener: (type, fn) => { handlers['button/' + type] = fn; } };
   const panel = { hidden: true };
   const topbar = { addEventListener: (type, fn) => { handlers['header/' + type] = fn; } };
   const source = app.slice(app.indexOf('function setSettingsOpen('), app.indexOf('const scaleText'));
-  vm.runInNewContext(source, { $: id => id === 'settingsPanel' ? panel : button, topbar, updateTopbarHeight: () => layouts++ });
+  vm.runInNewContext(source, { $: id => id === 'settingsPanel' ? panel : button, topbar });
   handlers['button/click']();
   assert.equal(panel.hidden, false);
   assert.equal(attributes['aria-expanded'], 'true');
@@ -59,7 +59,6 @@ test('settings toggle and Escape update accessibility and map space without any 
   assert.equal(attributes['aria-expanded'], 'false');
   assert.equal(focused, 1);
   assert.equal(prevented, 1);
-  assert.equal(layouts, 2);
   handlers['header/keydown']({ key: 'Escape', preventDefault: () => prevented++ });
   assert.equal(prevented, 1);
 });

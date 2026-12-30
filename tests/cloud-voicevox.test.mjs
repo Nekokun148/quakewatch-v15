@@ -516,11 +516,12 @@ test('public app ships consent UI and module while keeping cloud responses outsi
 test('manual reading and confirmed reports allow longer cloud waits, but warnings never do', async () => {
   const app = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
   const manualCalls = [...app.matchAll(/speech\.say\(([^\n]+)waitForCloud: true/g)].map(match => match[1]);
-  assert.equal(manualCalls.length, 4);
+  assert.equal(manualCalls.length, 5);
   assert.match(app.slice(app.indexOf('function handleQuake('), app.indexOf('function handleEEW(')), /speech\.say\(text, \{ waitForCloud: true/);
   assert.match(manualCalls[1], /地震情報の読み上げを開始します/);
   assert.match(manualCalls[2], /読み上げのテストです/);
   assert.match(manualCalls[3], /state\.lastAnnouncement/);
+  assert.match(manualCalls[4], /過去の地震のリプレイです/);
   assert.doesNotMatch(app.slice(app.indexOf('function handleEEW('), app.indexOf('function handleUserSensing(')), /waitForCloud/);
   const alarm = await readFile(new URL('../js/alarm.js', import.meta.url), 'utf8');
   assert.doesNotMatch(alarm, /waitForCloud/);

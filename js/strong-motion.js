@@ -29,9 +29,9 @@ export function createStrongMotionController({
   let generation = 0;
   let enabled = false;
   let busy = false;
-  let lastStamp = '';
+  let lastStamp = '', shownAt = 0;
   let retryAt = 0;
-  let failures = 0, lastStatus = '';
+  let failures = 0, lastStatus = '', suspended = null;
   const onStatus = (phase, text) => {
     const key = `${phase}/${text}`;
     if (key === lastStatus) return;
@@ -125,6 +125,7 @@ export function createStrongMotionController({
           observedAt: frame.observedAt, signal: currentRequest.signal }), aborted]);
         if (episode !== generation || currentRequest.signal.aborted) return;
         lastStamp = stamp;
+        shownAt = Date.parse(frame.observedAt);
       }
       if (episode === generation) {
         failures = 0;
@@ -172,6 +173,7 @@ export function createStrongMotionController({
     if (!METRICS.includes(value)) throw new Error('Invalid metric');
     stop();
     metric = value;
+    if (suspended) { suspended(value); return; }
     lastStamp = '';
     retryAt = 0;
     failures = 0;
@@ -182,8 +184,21 @@ export function createStrongMotionController({
     tick();
   }
 
+  // A replay stops the live images; choosing another metric meanwhile must not restart them.
+  function suspend(onMetric) { stop(); suspended = onMetric; }
+  function resume() { suspended = null; }
+  function past(value, time, signal) {
+    const observedAt = new Date(time + 32400000).toISOString().slice(0, 19), url = new URL('frame', base);
+    url.searchParams.set('metric', value);
+    url.searchParams.set('time', observedAt.replace(/\D/g, ''));
+    return loadImage(url.href, signal).then(image => ({ metric: value, image, observedAt: observedAt + '+09:00' }));
+  }
+
   environment.document?.addEventListener?.('visibilitychange', () => {
-    if (!environment.document.hidden) void tick();
+    if (environment.document.hidden) return;
+    // Images pause while the page is hidden, so the one on screen may be minutes old.
+    if (enabled && shownAt && now() - shownAt > 5000) onStatus('loading', '最新の観測画像を取得中');
+    void tick();
   });
-  return { start, stop, tick, asset: kind => new URL(`asset?kind=${encodeURIComponent(kind)}`, base).href };
+  return { start, stop, tick, suspend, resume, past, asset: kind => new URL(`asset?kind=${encodeURIComponent(kind)}`, base).href };
 }

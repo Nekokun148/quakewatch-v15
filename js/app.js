@@ -4,7 +4,7 @@ import { mountCloudVoicevox } from './cloud-voicevox.js';
 import { SENSING_AREAS } from './sensing-areas.js';
 import { SEAFLOOR_STATIONS } from './seafloor-stations.js';
 import { createLocationController } from './location.js';
-import { observationCircle, measuredPoints, selectObservationReport, acceptsQuakeReport, sameQuakeReport, parseReportTime, displayObservationTime, quakeReportTime, intensityColor, createObservationFeed } from './observations.js';
+import { observationCircle, measuredPoints, selectObservationReport, acceptsQuakeReport, sameQuakeReport, parseReportTime, displayObservationTime, quakeReportTime, intensityColor, createObservationFeed, fetchQuakeDetail } from './observations.js';
 import { renderObservationRegions } from './observation-ui.js';
 import { createStrongMotionController } from './strong-motion.js';
 import { createSettingsStore, mountSettingsControls } from './settings.js';
@@ -22,6 +22,8 @@ import { createYditsFeed, createYditsEEWAdapter } from './ydits.js';
 import { createWolfxFeed } from './wolfx.js';
 import { createEpicenterFocus } from './epicenter-focus.js';
 import { animateWaves, WAVE_LIFETIME } from './waves.js';
+import { mountQuakeReplay } from './replay-ui.js';
+import { mountInfoPanel } from './info-panel.js';
 import { mountTaiwan } from './taiwan-ui.js';
 import { mountTrem } from './trem-rts.js';
 
@@ -92,15 +94,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) updateCurrentTime();
 });
 const topbar = document.querySelector('.topbar');
-function updateTopbarHeight() {
-  document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
-}
-updateTopbarHeight();
-if ('ResizeObserver' in window) new ResizeObserver(updateTopbarHeight).observe(topbar);
 function setSettingsOpen(open) {
   $('settingsPanel').hidden = !open;
   $('settingsToggle').setAttribute('aria-expanded', String(open));
-  updateTopbarHeight();
 }
 $('settingsToggle').addEventListener('click', () => setSettingsOpen($('settingsPanel').hidden));
 topbar.addEventListener('keydown', event => {
@@ -137,6 +133,8 @@ function setEventColor(element, scale) {
 }
 const MAP_CENTER = { lat: 37.25, lng: 138.2 };
 const MAP_BOUNDS = { north: 46.8, south: 24.0, west: 122.0, east: 149.6 };
+// data/basemap.geojson ends at 110 degrees east. Wide screens show that edge, so the land fades out toward it.
+const BASEMAP_FADE = { bounds: [[10, 109], [65, 121]], image: 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 1" preserveAspectRatio="none"><linearGradient id="f"><stop offset=".1" stop-color="#202126"/><stop offset="1" stop-color="#202126" stop-opacity="0"/></linearGradient><path fill="url(#f)" d="M0 0h12v1H0z"/></svg>') };
 const LOCAL_VIEWBOX = { width: 1000, height: 1000 };
 const PX_PER_KM = LOCAL_VIEWBOX.width / ((MAP_BOUNDS.east - MAP_BOUNDS.west) * 88);
 let preserveMapView = false;
@@ -758,6 +756,7 @@ function renderQuakeHistory() {
       state.quakeHighlight?.clear();
       $('quakeWaveformHelp').hidden = false;
       $('quakeHistorySelection').textContent = `履歴表示：${displayObservationTime(q.time)} / ${h.name || '震源不明'} / M${h.magnitude ?? '-'} / 深さ${h.depth ?? '-'}km`;
+      state.replay?.select(report);
     });
     list.appendChild(button);
   }
@@ -776,6 +775,7 @@ function handleQuake(d, options = {}) {
   const originTime = parseReportTime(q.time);
   const previousOriginTime = parseReportTime(state.latestQuake?.earthquake?.time);
   const newEvent = originTime ? originTime !== previousOriginTime : !sameReport;
+  if (!options.silent && !sameReport) state.replay?.interrupt();
   if (!options.silent && newEvent && d.test !== true && d.isTraining !== true
       && reportAge >= -10000 && reportAge <= 120000) {
     selectMonitorMetric('intensity');
@@ -814,6 +814,7 @@ function handleEEW(d, options = {}) {
   if (!received.accepted) return;
   const info = received.info;
   if (options.silent && info.time < state.bannerTime) return;
+  if (!options.silent && !info.training) state.replay?.interrupt({ hold: true });
   if (received.firstLive && !d.unmatchedCancel && info.time >= state.bannerTime) {
     selectMonitorMetric('intensity');
   }
@@ -839,6 +840,10 @@ function handleEEW(d, options = {}) {
     $('headlineSub').textContent = `${displayObservationTime(d.issue?.time || d.time)}${info.cancelled ? '' : info.areas.length ? ` / ${info.areas.length}地域${info.plum ? ' / PLUM法' : ''}` : ' / 地域別予測未受信'}`;
     $('reportStage').textContent = info.stage;
     setEventColor(document.querySelector('.hero-card'), info.cancelled ? -1 : info.maxScale);
+    if (!options.silent) {
+      state.panel?.showAlert({ stage: info.stage, title: $('headline').textContent, detail: $('headlineSub').textContent });
+      setEventColor($('mapAlert'), info.cancelled ? -1 : info.maxScale);
+    }
   }
   if (info.cancelled) {
     if (!options.silent && !info.training && !d.unmatchedCancel) {
@@ -928,6 +933,7 @@ function onData(d, options = {}) {
     case 554:
       if (!options.silent && !state.seen.has(d.id || d.time)) {
         state.seen.add(d.id || d.time);
+        state.replay?.interrupt({ hold: true });
         showToast('緊急地震速報の発表を検出しました。続報に注意してください。');
         const time = quakeReportTime(d);
         if (time && Math.abs(Date.now() - time) <= 120000 && meetsAlarmThreshold(eewInfo(d).maxScale)) alarmAnnouncer.announce('', { sound: true });
@@ -950,12 +956,15 @@ function fitJapanView() {
   if (!map || $('map').hidden) return;
   const attributionHeight = document.querySelector('.leaflet-control-attribution')?.offsetHeight || 0;
   document.querySelector('.map-panel').style.setProperty('--attribution-height', `${attributionHeight}px`);
+  // Leaflet recenters a view that is larger than its limits, so set them again only after fitting.
+  map.setMaxBounds(null);
   map.invalidateSize({ pan: false });
   map.fitBounds([[MAP_BOUNDS.south, MAP_BOUNDS.west], [MAP_BOUNDS.north, MAP_BOUNDS.east]], {
     paddingTopLeft: [30, 24],
     paddingBottomRight: [75, attributionHeight + 24],
     animate: false
   });
+  map.setMaxBounds(map.getBounds().extend([MAP_BOUNDS.south - 10, MAP_BOUNDS.west - 10]).extend([MAP_BOUNDS.north + 10, MAP_BOUNDS.east + 10]));
 }
 
 function loadMap() {
@@ -983,6 +992,7 @@ function loadMap() {
     L.geoJSON(data, { pane: 'landPane', interactive: false,
       style: { color: '#606168', weight: .65, fillColor: '#3d3e43', fillOpacity: 1 }
     }).addTo(state.leafletMap);
+    L.imageOverlay(BASEMAP_FADE.image, BASEMAP_FADE.bounds, { pane: 'landPane', zIndex: 101 }).addTo(state.leafletMap); // Leaflet's canvas is 100.
     document.body.dataset.qwBasemap = 'ready';
   }).catch(() => {
     document.body.dataset.qwBasemap = 'error';
@@ -993,7 +1003,6 @@ function loadMap() {
   state.leafletMap.attributionControl.addAttribution('<a href="https://www.kyoshin.bosai.go.jp/ja/stationlist/" target="_blank" rel="noopener">観測点位置：防災科研</a>');
   state.leafletMap.attributionControl.addAttribution('<a href="https://www.seafloor.bosai.go.jp/st_info/" target="_blank" rel="noopener">海底観測点：防災科研</a>');
 
-  state.leafletMap.setMaxBounds([[MAP_BOUNDS.south - 10, MAP_BOUNDS.west - 10], [MAP_BOUNDS.north + 10, MAP_BOUNDS.east + 10]]);
   state.stationLayer = L.layerGroup().addTo(state.leafletMap);
   state.waveLayer = L.layerGroup().addTo(state.leafletMap);
   state.leafletMap.createPane('wavePane').style.zIndex = 430;
@@ -1176,8 +1185,7 @@ function renderMonitorChanges(result) {
   });
   $('monitorChangedStations').replaceChildren(...rows);
 }
-const strongMotion = createStrongMotionController({
-  apiBase: document.body.dataset.kmoniApiBase || 'api/strong-motion/',
+const monitorView = {
   async onFrame(frame) {
     await ensureMonitorMapping();
     if (frame.signal?.aborted || frame.metric !== monitorMetric) return;
@@ -1189,7 +1197,7 @@ const strongMotion = createStrongMotionController({
     const colors = frameColors(context.getImageData(0, 0, canvas.width, canvas.height), monitorPoints);
     if (frame.metric !== monitorMetric) return;
     if (!state.leafletMap && !state.localMap) throw new Error('Monitor map unavailable');
-    renderMonitorChanges(monitorChanges.receive({ colors, metric: frame.metric, observedAt: frame.observedAt }));
+    if (!frame.replay) renderMonitorChanges(monitorChanges.receive({ colors, metric: frame.metric, observedAt: frame.observedAt }));
     monitorObservation = frame;
     let received = 0;
     const byNetwork = { 'K-NET': 0, 'KiK-net': 0 };
@@ -1229,6 +1237,9 @@ const strongMotion = createStrongMotionController({
       document.body.dataset.qwMonitorChanges = '0';
     }
   }
+};
+const strongMotion = createStrongMotionController({
+  apiBase: document.body.dataset.kmoniApiBase || 'api/strong-motion/', ...monitorView
 });
 let monitorMetric;
 const monitorTabs = [['viewIntensity', 'intensity'], ['viewAcceleration', 'acceleration']];
@@ -1268,10 +1279,53 @@ window.__quakeWatchV15 = { onData, state };
 $('stationNetwork').value = savedSettings?.network || 'all';
 // Selecting a metric still works in the light view, but no image is ever requested.
 if (lightView) strongMotion.start = () => {};
+if (!lightView) state.panel = mountInfoPanel();
 if (!lightView) loadMap();
 if (!lightView) monitorMappingReady = loadMonitorMapping().catch(() => {
   document.body.dataset.qwMapping = 'error';
   return null;
+});
+async function quakeDetail(report) {
+  if (measuredPoints(report.points).length) return report;
+  const file = report.detail || jmaHistory?.find(item => historyKey(item) === historyKey(report))?.detail;
+  return file ? fetchQuakeDetail(file) : null;
+}
+if (!lightView) state.replay = mountQuakeReplay({
+  document, getMap: () => state.leafletMap, getLeaflet: () => window.L, locate: findLatLng, scaleText,
+  getLatest: () => state.latestQuake, loadDetail: quakeDetail,
+  waveRenderer: () => state.waveRenderer,
+  liveLayers: () => [state.markerLayer, state.waveLayer, state.observationLayer, state.observationExtentLayer],
+  announce: report => speech.say(`過去の地震のリプレイです。${quakeAnnouncement(report, scaleText)}`, { interrupt: true, waitForCloud: true }),
+  silence: () => speech.stop(),
+  monitor: {
+    pause() {
+      strongMotion.suspend(() => state.replay.metricChanged());
+      resetMonitorColors();
+      monitorChanges.reset();
+      monitorObservation = null;
+      $('monitorScale').hidden = true;
+      $('monitorCoverage').textContent = '観測画像の色：リプレイ中';
+      $('monitorNetworkCoverage').textContent = '';
+      $('monitorTime').textContent = 'リプレイ中';
+      $('monitorTime').removeAttribute('datetime');
+      delete document.body.dataset.qwMonitorTime;
+      monitorView.onStatus('replay', 'リプレイ中は現在の観測画像を休止しています');
+    },
+    load: (time, signal) => strongMotion.past(monitorMetric, time, signal),
+    paint: frame => { void monitorView.onFrame({ ...frame, replay: true }); },
+    resume() { strongMotion.resume(); selectMonitorMetric(monitorMetric, true); }
+  },
+  enterView(points, panelHeight) {
+    const map = state.leafletMap, center = map.getCenter(), zoom = map.getZoom(), limits = map.options.maxBounds, preserved = preserveMapView;
+    preserveMapView = true;
+    state.panel.close();
+    map.setMaxBounds(null);
+    map.fitBounds(points.map(leafletLatLng), { paddingTopLeft: [50, 30], paddingBottomRight: [60, panelHeight + 40], maxZoom: 8, animate: false });
+    return () => {
+      if (limits) map.setMaxBounds(limits);
+      if (preserved) { preserveMapView = true; map.setView(center, zoom, { animate: false }); } else fitJapanView();
+    };
+  }
 });
 document.body.dataset.qwMapView = 'unified';
 document.body.dataset.qwMonitorSource = 'unified';
@@ -1312,6 +1366,7 @@ const hazards = mountHazards({
     latestTsunamiSnapshot = view.snapshot;
     if (!tsunamiAlarmEligible(view.snapshot)) alarmAnnouncer.cancelSignal();
     if (!receiveTsunamiAlarm(view.snapshot)) return;
+    state.replay?.interrupt();
     announceToHost(`津波情報。${view.label}。対象は${view.snapshot.areas.slice(0, 5).map(area => area.name).join('、')}${view.snapshot.areas.length > 5 ? 'など' : ''}です。`);
     alarmAnnouncer.signal({
       isCurrent: () => tsunamiAlarmEligible(latestTsunamiSnapshot),
@@ -1333,6 +1388,7 @@ const hazards = mountHazards({
       title: `遠地地震：${report.name}`,
       icon: L.divIcon({ className: '', html: '<span class="quake-cross-icon" aria-hidden="true"></span>', iconSize: [20,20], iconAnchor: [10,10] })
     }).bindTooltip(escapeHtml(`遠地地震：${report.name} / 発表 ${displayObservationTime(report.issued)}`)).addTo(distantLayer);
+    state.panel?.close();
     preserveMapView = true; map.setMaxBounds(null); map.setView([report.position.lat, report.position.lng], 3);
   }
 });
@@ -1369,9 +1425,10 @@ mountTrem({
   }
 });
 $('showTaiwan').addEventListener('click', () => {
+  state.panel?.close();
   preserveMapView = true; state.leafletMap?.setView([23.7, 121], 7);
 });
-$('showJapan').addEventListener('click', fitJapanView);
+$('showJapan').addEventListener('click', () => { state.panel?.close(); fitJapanView(); });
 let autoLocation = true;
 try { autoLocation = localStorage.getItem('qwLocationEnabled') !== 'false'; } catch {}
 if (lightView) autoLocation = false;

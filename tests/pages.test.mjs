@@ -77,7 +77,7 @@ test('unified screen places both metrics on one geographic map, with no separate
   assert.ok(!html.includes('id="viewMap"'));
   assert.match(html, /id="viewIntensity"[^>]*aria-controls="monitorDisplay"/);
   assert.match(html, /id="viewAcceleration"[^>]*aria-controls="monitorDisplay"/);
-  assert.ok(html.indexOf('id="strongMonitor"') < html.indexOf('id="map"'));
+  assert.ok(html.indexOf('id="map"') < html.indexOf('id="strongMonitor"') && html.indexOf('id="strongMonitor"') < html.indexOf('</section>', html.indexOf('id="strongMonitor"')));
   assert.ok(html.indexOf('id="monitorDisplay"') < html.indexOf('id="map"'));
   assert.ok(!html.includes('id="monitorFrame"'));
   assert.ok(!html.includes('id="monitorBase"'));
