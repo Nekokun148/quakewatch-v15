@@ -8,7 +8,7 @@ import { PUBLIC_FILES } from '../scripts/build.mjs';
 
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-test('the Windows app ships every module its page imports, without the map library or map data', async t => {
+test('the apps ship every module their page imports, without the map library or map data', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'quakewatch-app-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   assert.equal(await prepareWeb(folder), APP_FILES.length);
@@ -16,7 +16,7 @@ test('the Windows app ships every module its page imports, without the map libra
   assert.doesNotMatch(html, /unpkg\.com|rel="manifest"/);
   assert.match(html, /<script src="js\/app\.js" type="module"><\/script>/);
   assert.match(html, /<link rel="stylesheet" href="css\/style\.css">/);
-  for (const path of ['data/basemap.geojson', 'sw.js']) await assert.rejects(stat(join(folder, path)));
+  for (const path of ['data/basemap.geojson', 'js/stations.js', 'sw.js']) await assert.rejects(stat(join(folder, path)));
   const seen = new Set(), queue = ['js/app.js'];
   while (queue.length) {
     const path = queue.pop(); if (seen.has(path)) continue; seen.add(path);
@@ -24,11 +24,18 @@ test('the Windows app ships every module its page imports, without the map libra
     for (const [, name] of source.matchAll(/(?:from|import)\s*\(?\s*'(\.[^']+\.js)'/g)) queue.push(join(dirname(path), name).replaceAll('\\', '/'));
   }
   assert.ok(seen.size > 15);
+  assert.doesNotMatch(html, /stations\.js/);
+  const app = await readFile(join(folder, 'js/app.js'), 'utf8');
+  // Only the map draws these points, so the apps carry an empty list instead of 45 KB.
+  assert.equal(await readFile(join(folder, 'js/seafloor-stations.js'), 'utf8'), 'export const SEAFLOOR_STATIONS = [];\n');
+  assert.equal(app.split('OBSERVATION_STATIONS').length, 2);
+  // Its own definition, the two map renderers and the monitor image mapping: none runs in the light view.
+  assert.equal(app.split('buildObservationStations()').length, 5);
 });
 
 test('removing the CDN lines leaves the rest of the page unchanged', async () => {
   const html = await read('index.html'), page = appPage(html);
-  assert.equal(html.split('\n').length - page.split('\n').length, 3);
+  assert.equal(html.split('\n').length - page.split('\n').length, 4);
   assert.equal(PUBLIC_FILES.some(path => path.startsWith('apps/')), false);
 });
 
@@ -41,6 +48,21 @@ test('the Windows app only trusts its own page and keeps receiving after its win
   assert.match(source, /AreHostObjectsAllowed = false/);
   assert.match(source, /e\.CloseReason != CloseReason\.WindowsShutDown/);
   assert.ok(source.includes("addEventListener('qw-announcement'") && app.includes("new CustomEvent('qw-announcement'"));
+});
+
+test('the Windows app is one file that carries its page, libraries and licences', async () => {
+  const [source, script] = await Promise.all(['apps/windows/QuakeWatch.cs', 'apps/windows/build.ps1'].map(read));
+  assert.match(script, /"\/resource:\$work\\app\.zip,app\.zip"/);
+  assert.match(source, /GetManifestResourceStream\("app\.zip"\)/);
+  assert.match(source, /Package\.Open\(\);\s*Run\(args\);/);
+  assert.match(source, /MethodImplOptions\.NoInlining\)\]\s*private static void Run\(/);
+  // The page only ever comes from the program itself, including its error answers.
+  assert.match(source, /AddWebResourceRequestedFilter\(Origin \+ "\/\*", CoreWebView2WebResourceContext\.All\)/);
+  assert.match(source, /Package\.Find\("web\/" \+ path\)/);
+  assert.doesNotMatch(source, /SetVirtualHostNameToFolderMapping/);
+  // Native code has to be a file; it is compared with the packaged copy before every use.
+  assert.match(source, /!File\.ReadAllBytes\(file\)\.SequenceEqual\(content\)/);
+  for (const name of ['WebView2-LICENSE.txt', 'WebView2-NOTICE.txt']) assert.ok(source.includes(name) && script.includes(name));
 });
 
 test('the app opens the map page in its own muted window, and the web version never shows that button', async () => {

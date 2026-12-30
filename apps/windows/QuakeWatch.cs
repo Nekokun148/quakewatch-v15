@@ -1,11 +1,17 @@
 // QuakeWatch for Windows: a small tray program that shows the web app's light view.
 // Written for the C# 5 compiler included with Windows, so no SDK is needed to build it.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -25,6 +31,14 @@ namespace QuakeWatch
 
         [STAThread]
         private static void Main(string[] args)
+        {
+            Package.Open();
+            Run(args);
+        }
+
+        // Kept apart from Main so that the WebView2 types are first looked up after Package can supply them.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Run(string[] args)
         {
             bool first;
             using (var mutex = new Mutex(true, InstanceName, out first))
@@ -53,10 +67,84 @@ namespace QuakeWatch
         }
     }
 
+    // The page, the WebView2 libraries and their licences are inside the program, so this one file is the whole app.
+    internal static class Package
+    {
+        private static readonly Dictionary<string, byte[]> files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Assembly> libraries = new Dictionary<string, Assembly>(StringComparer.Ordinal);
+
+        internal static string DataFolder
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuakeWatchJP"); }
+        }
+
+        public static void Open()
+        {
+            using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip"))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                foreach (var entry in archive.Entries.Where(item => item.Length > 0))
+                {
+                    using (var source = entry.Open())
+                    using (var copy = new MemoryStream())
+                    {
+                        source.CopyTo(copy);
+                        files[entry.FullName.Replace('\\', '/')] = copy.ToArray();
+                    }
+                }
+            }
+            AppDomain.CurrentDomain.AssemblyResolve += delegate(object sender, ResolveEventArgs e)
+            {
+                var name = new AssemblyName(e.Name).Name;
+                Assembly library;
+                if (libraries.TryGetValue(name, out library)) return library;
+                var content = Find("bin/" + name + ".dll");
+                if (content != null) libraries[name] = library = Assembly.Load(content);
+                return library;
+            };
+        }
+
+        public static byte[] Find(string path)
+        {
+            byte[] content;
+            return files.TryGetValue(path, out content) ? content : null;
+        }
+
+        // Windows can load native code only from a file, so this one part is written to the data folder and checked at every start.
+        public static string LoaderFolder()
+        {
+            var content = Find("bin/WebView2Loader.dll");
+            string id;
+            using (var hash = SHA256.Create()) id = BitConverter.ToString(hash.ComputeHash(content)).Replace("-", "").Substring(0, 16);
+            var folder = Path.Combine(DataFolder, "bin", id);
+            var file = Path.Combine(folder, "WebView2Loader.dll");
+            if (!File.Exists(file) || !File.ReadAllBytes(file).SequenceEqual(content))
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(file, content);
+            }
+            return folder;
+        }
+
+        public static string ContentType(string path)
+        {
+            switch (Path.GetExtension(path))
+            {
+                case ".html": return "text/html; charset=utf-8";
+                case ".js": return "text/javascript; charset=utf-8";
+                case ".css": return "text/css; charset=utf-8";
+                case ".svg": return "image/svg+xml";
+                case ".wav": return "audio/wav";
+                case ".json": return "application/json; charset=utf-8";
+                default: return "text/plain; charset=utf-8";
+            }
+        }
+    }
+
     internal sealed class MainWindow : Form
     {
         // VOICEVOX accepts requests from "localhost" pages by default. Nothing listens on a port:
-        // WebView2 answers this address from the "web" folder.
+        // WebView2 answers this address from the files inside this program.
         private const string Origin = "https://localhost";
         private const string StartPage = Origin + "/index.html?app=1";
         internal const string PublicSite = "https://nekokun148.github.io/quakewatch-v15/";
@@ -95,6 +183,7 @@ namespace QuakeWatch
             autoStart.Click += delegate { ToggleAutoStart(); };
             menu.Items.Add(autoStart);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("バージョンとライセンス", null, delegate { ShowAbout(); });
             menu.Items.Add("終了（受信を止める）", null, delegate { Quit(); });
             menu.Opening += delegate { autoStart.Checked = AutoStartEnabled(); };
 
@@ -111,6 +200,7 @@ namespace QuakeWatch
         {
             // Creates the window handles so the page also runs when the program starts in the tray.
             var handle = web.Handle;
+            RepairAutoStart();
             if (!inTray) ShowWindow();
             try { await OpenPage(); }
             catch (WebView2RuntimeNotFoundException)
@@ -128,11 +218,11 @@ namespace QuakeWatch
 
         private async Task OpenPage()
         {
-            var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QuakeWatchJP");
+            CoreWebView2Environment.SetLoaderDllFolderPath(Package.LoaderFolder());
             // Sound must play without a click, and timers must not slow down while the window is closed.
             var options = new CoreWebView2EnvironmentOptions(
                 "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding");
-            var environment = await CoreWebView2Environment.CreateAsync(null, data, options);
+            var environment = await CoreWebView2Environment.CreateAsync(null, Package.DataFolder, options);
             await web.EnsureCoreWebView2Async(environment);
 
             var core = web.CoreWebView2;
@@ -141,8 +231,8 @@ namespace QuakeWatch
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
-            core.SetVirtualHostNameToFolderMapping("localhost",
-                Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "web"), CoreWebView2HostResourceAccessKind.Deny);
+            core.AddWebResourceRequestedFilter(Origin + "/*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += OnWebResourceRequested;
             core.PermissionRequested += OnPermissionRequested;
             core.NavigationStarting += OnNavigationStarting;
             core.NavigationCompleted += OnNavigationCompleted;
@@ -239,6 +329,30 @@ namespace QuakeWatch
                 end > 0 && end <= 40 && end + 1 < text.Length ? text.Substring(end + 1) : text);
         }
 
+        // Every request to the page's own address is answered here, also unknown ones, so none reaches the network.
+        private void OnWebResourceRequested(object sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            var path = new Uri(e.Request.Uri).AbsolutePath.TrimStart('/');
+            var content = Package.Find("web/" + path);
+            var environment = web.CoreWebView2.Environment;
+            e.Response = content == null ? environment.CreateWebResourceResponse(null, 404, "Not Found", "")
+                : environment.CreateWebResourceResponse(new MemoryStream(content, false), 200, "OK",
+                    "Content-Type: " + Package.ContentType(path) + "\nCache-Control: no-store\nX-Content-Type-Options: nosniff");
+        }
+
+        private void ShowAbout()
+        {
+            var text = new StringBuilder("QuakeWatch for Windows " + Application.ProductVersion + "\n" + PublicSite + "\n");
+            foreach (var name in new[] { "WebView2-LICENSE.txt", "WebView2-NOTICE.txt", "web/THIRD_PARTY_NOTICES.md" })
+                text.Append("\n――――――――――――――――\n" + name.Replace("web/", "") + "\n\n" + Encoding.UTF8.GetString(Package.Find(name)).TrimStart('\uFEFF') + "\n");
+            var about = new Form { Text = "QuakeWatch - バージョンとライセンス", Icon = Icon, ClientSize = new Size(640, 520), StartPosition = FormStartPosition.CenterScreen, AutoScaleMode = AutoScaleMode.Dpi };
+            var box = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = Color.White,
+                Text = text.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n") };
+            about.Controls.Add(box);
+            box.Select(0, 0);
+            about.Show();
+        }
+
         private void OnPermissionRequested(object sender, CoreWebView2PermissionRequestedEventArgs e)
         {
             // The only local connection the page makes is VOICEVOX on 127.0.0.1.
@@ -320,6 +434,18 @@ namespace QuakeWatch
         {
             using (var key = Registry.CurrentUser.OpenSubKey(RunKey))
                 return key != null && string.Equals(key.GetValue(RunValue) as string, AutoStartCommand(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // The single file is easy to move: when the registered copy is gone, start this one instead.
+        private static void RepairAutoStart()
+        {
+            using (var key = Registry.CurrentUser.OpenSubKey(RunKey, true))
+            {
+                var command = key == null ? null : key.GetValue(RunValue) as string;
+                if (string.IsNullOrEmpty(command) || AutoStartEnabled()) return;
+                var parts = command.Split('"');
+                if (parts.Length > 1 && !File.Exists(parts[1])) key.SetValue(RunValue, AutoStartCommand());
+            }
         }
 
         private static void ToggleAutoStart()
