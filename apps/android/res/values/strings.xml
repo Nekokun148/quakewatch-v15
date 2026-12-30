@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">QuakeWatch</string>
+  <string name="map_name">QuakeWatch 地図</string>
+  <string name="options_name">QuakeWatch 通知の設定</string>
+</resources>

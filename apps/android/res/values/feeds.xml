@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A test build (see build.mjs) replaces these addresses in a separate test app. -->
+<resources>
+  <string name="feed_eew" translatable="false">wss://ws-api.wolfx.jp/jma_eew</string>
+  <string name="feed_tsunami" translatable="false">wss://ws-api.wolfx.jp/jma_tsunami</string>
+</resources>
