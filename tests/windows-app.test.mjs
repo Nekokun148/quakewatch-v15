@@ -71,6 +71,7 @@ test('the app opens the map page in its own muted window, and the web version ne
   assert.ok(html.includes(`<a id="appMap" class="app-map" href="${site}" target="_blank"`));
   assert.match(source, /if \(e\.Uri == PublicSite\) ShowMap\(\); else OpenExternal\(e\.Uri\);/);
   assert.match(source, /core\.IsMuted = true;/);
+  assert.match(source, /core\.Navigate\(MainWindow\.PublicSite \+ "\?view=map"\);/);
   assert.match(css, /\[data-qw-app="false"\] \.app-map \{ display: none; \}/);
 });
 

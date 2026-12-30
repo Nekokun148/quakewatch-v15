@@ -11,36 +11,149 @@
   <title>QuakeWatch ver15</title>
 </head>
 <body>
+  <header class="topbar">
+    <div class="app-brand">
+      <h1>QuakeWatch ver15</h1>
+      <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.94</span>
+      <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
+    </div>
+    <div class="header-tools">
+      <div id="audioSummary" class="audio-summary" aria-label="音声の状態">
+        <span id="alarmSummary">警報音 OFF</span>
+        <span id="speechSummary">読み上げ OFF</span>
+      </div>
+      <a id="appMap" class="app-map" href="https://nekokun148.github.io/quakewatch-v15/" target="_blank" rel="noopener">地図を開く</a>
+      <button id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel" title="音声・接続設定">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
+        <span class="settings-label">設定</span>
+      </button>
+    </div>
+    <p id="status">接続準備中…</p>
+    <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
+    <p id="settingsResumeNotice" class="settings-resume" role="status" hidden>保存した音声ON設定があります。<button id="settingsResumeAudio" type="button">音声ONを復元</button></p>
+    <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
+      <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.94 / 更新日 2026-12-30</p>
+      <div class="settings-save">
+        <button id="settingsSave" type="button">設定を保存</button>
+        <button id="settingsClear" type="button">保存した設定を削除</button>
+        <p id="settingsSaveStatus" role="status">設定を変更して「設定を保存」を押してください。</p>
+        <p class="muted">観測指標・観測網・音声ON/OFFをこのブラウザーに保存します。声・VOICEVOX優先・現在地表示も記憶します。APIキーや外部サービスの許可は保存しません。</p>
+      </div>
+      <p class="view-switch"><a id="viewSwitch" href="?view=light">軽量表示に切り替える</a><span class="muted">軽量表示は地図・観測画像・P/S円を動かさず、速報・地震情報・津波情報と音だけを使います。</span></p>
+      <div class="alarm-control">
+        <div class="alarm-actions">
+          <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
+          <button id="alarmTest" type="button">警報音テスト</button>
+        </div>
+        <p id="alarmStatus" role="status">警報音 OFF</p>
+      </div>
+      <div class="location-control">
+        <button id="locationToggle" type="button" aria-pressed="false">現在地 OFF</button>
+        <p id="locationStatus" class="location-status" role="status">現在地 OFF</p>
+      </div>
+      <div class="speech-control">
+        <div class="speech-actions">
+          <button id="speechToggle" type="button" aria-pressed="false">🔇 読み上げ OFF</button>
+          <button id="speechTest" type="button">音声テスト</button>
+        </div>
+        <label class="speech-voice" for="speechVoice">
+          <span>読み上げの声</span>
+          <select id="speechVoice" disabled><option value="">自動選択（日本語）</option></select>
+        </label>
+        <button id="browserSpeech" class="browser-speech" type="button" title="ブラウザ標準の日本語音声を選択">ブラウザ標準</button>
+        <button id="googleSpeech" class="browser-speech" type="button" disabled aria-describedby="googleSpeechStatus">Google 日本語を選ぶ</button>
+        <p id="googleSpeechStatus" class="speech-status">Google 日本語音声を確認中</p>
+        <details class="cloud-voicevox" open>
+          <summary>クラウドVOICEVOX（アプリ不要）</summary>
+          <p id="cloudVoicevoxNotice">非公式のtts.questへ読み上げ文を送信します。生成音声のURLを知る人は音声を取得できる場合があります。利用制限・遅延時はブラウザ標準へ切り替えます。同意は保存しません。</p>
+          <label class="alarm-toggle"><input id="cloudVoicevoxConsent" type="checkbox" aria-describedby="cloudVoicevoxNotice">外部送信に同意して使う</label>
+          <button id="cloudVoicevoxRetry" type="button" disabled>話者一覧を再取得</button>
+          <p id="cloudVoicevoxStatus" class="speech-status" role="status" aria-live="polite">未許可・未接続</p>
+          <p><a href="https://voicevox.su-shiki.com/su-shikiapis/ttsquest/" target="_blank" rel="noopener noreferrer">サービスの説明</a> · <a href="https://voicevox.hiroshiba.jp/" target="_blank" rel="noopener noreferrer">VOICEVOX・話者の利用条件</a></p>
+        </details>
+        <details class="local-voicevox">
+          <summary>このPCのVOICEVOX（任意）</summary>
+          <div class="voicevox-control">
+            <label class="alarm-toggle" title="このPCで起動中のVOICEVOXを使う場合のみON"><input id="voicevoxPrefer" type="checkbox" aria-describedby="voicevoxCompatibility">このPCのVOICEVOXを優先</label>
+            <label class="voicevox-port" title="VOICEVOXの標準は50021です">ポート<input id="voicevoxPort" type="number" min="1" max="65535" step="1" value="50021" inputmode="numeric" autocomplete="off" aria-describedby="voicevoxPortHint"></label>
+            <button id="voicevoxConnect" type="button" aria-describedby="voicevoxCompatibility">このPCへ接続</button>
+            <span id="voicevoxStatus" role="status" aria-live="polite">VOICEVOX未接続（この端末）</span>
+          </div>
+          <p id="voicevoxCompatibility" class="speech-status">端末内連携はPC限定・アプリ起動が必要です。クラウドではVOICEVOXアプリ不要です。</p>
+          <p id="voicevoxPortHint" class="speech-status">ポートは標準の50021のまま使えます。VOICEVOX側で変えた場合だけ同じ番号にしてください。</p>
+        </details>
+        <p id="speechStatus" class="speech-status" role="status" aria-live="polite">停止中</p>
+      </div>
+      <button id="reconnect" type="button">再接続</button>
+    </section>
+  </header>
+
   <main class="layout">
     <section class="map-panel">
+      <div class="map-controls">
+        <section id="strongMonitor" class="map-toolbar" aria-labelledby="strongMonitorHeading">
+          <div class="monitor-heading">
+            <h2 id="strongMonitorHeading">全国の揺れ</h2>
+            <span id="monitorStatus" role="status">待機中</span>
+          </div>
+          <p class="monitor-integration-note">強震モニタの観測画像・震源・P波・S波を統合表示 ／ P/S円の描画目標：60FPS</p>
+          <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標">
+            <button id="viewIntensity" type="button" role="tab" aria-selected="true" aria-controls="monitorDisplay">リアルタイム震度</button>
+            <button id="viewAcceleration" type="button" role="tab" aria-selected="false" aria-controls="monitorDisplay" tabindex="-1">最大加速度</button>
+          </div>
+          <div id="monitorCaption" class="monitor-caption">
+            <strong id="monitorTitle">リアルタイム震度（地表・目安）</strong>
+            <time id="monitorTime">観測画像未受信</time>
+          </div>
+        </section>
+        <div id="mapSource" class="map-source">
+          <label for="stationNetwork">地図の観測網</label>
+          <select id="stationNetwork">
+            <option value="all">すべて</option>
+            <option value="K-NET">K-NET</option>
+            <option value="KiK-net">KiK-net</option>
+          </select>
+          <span id="monitorCoverage">観測画像の色：未受信</span>
+          <a id="monitorMaintenanceLink" href="https://www.kyoshin.bosai.go.jp/ja/news/" target="_blank" rel="noopener noreferrer" hidden>防災科研のメンテナンス案内</a>
+          <span id="monitorNetworkCoverage"></span>
+          <span id="observedExtentStatus">観測点の範囲：座標付き観測震度を待機中</span>
+          <a href="https://eqdata.sakura.ne.jp/kyoshin/" target="_blank" rel="noopener noreferrer">参考：さくら24H（同じ防災科研の観測画像）</a>
+          <a href="http://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener noreferrer">防災科研 強震モニタ</a>
+          <a href="https://www.kyoshin.bosai.go.jp/ja/about_kmoni/" target="_blank" rel="noopener noreferrer">利用条件</a>
+        </div>
+        <details id="mapLegend" class="map-legend">
+          <summary>凡例</summary>
+          <p id="intensityLegendHeading" class="intensity-legend-heading">発表震度</p>
+          <ul class="intensity-legend" aria-labelledby="intensityLegendHeading">
+            <li class="intensity-1">1</li>
+            <li class="intensity-2">2</li>
+            <li class="intensity-3">3</li>
+            <li class="intensity-4">4</li>
+            <li class="intensity-5">5弱</li>
+            <li class="intensity-5-upper">5強</li>
+            <li class="intensity-6">6弱</li>
+            <li class="intensity-6-upper">6強</li>
+            <li class="intensity-7">7</li>
+          </ul>
+          <div class="legend">
+            <span><i class="dot land-station"></i>未受信</span>
+            <span><i class="dot sea-station"></i>海底観測点（未受信）</span>
+            <span><i class="dot epicenter"></i>震源</span>
+            <span><i class="dot" style="background:transparent;border:2px dotted #55dce8"></i>観測点を囲む範囲</span>
+            <span><i class="dot p-wave"></i>P波到達予測</span>
+            <span><i class="dot s-wave"></i>S波到達予測</span>
+            <span><i class="dot eew"></i>緊急地震速報</span>
+            <span><i class="dot sensing"></i>全国感知ネット</span>
+            <span><i class="dot current-location-dot"></i>現在地</span>
+          </div>
+        </details>
+      </div>
       <div id="monitorDisplay" class="map-stage" role="tabpanel" aria-labelledby="viewIntensity">
         <div id="map" aria-label="日本全国のリアルタイム震度・最大加速度・地震情報の統合地図"></div>
-        <div id="mapOverlay" class="map-overlay">
-          <button id="mapAlert" class="map-alert" type="button" hidden aria-live="assertive">
-            <span id="mapAlertStage"></span><strong id="mapAlertTitle"></strong><span id="mapAlertDetail"></span>
-          </button>
-          <a id="tsunamiBanner" class="tsunami-banner" href="#tsunamiCard" data-level="unknown" hidden aria-live="polite">
-            <strong id="tsunamiBannerTitle">津波情報</strong><span id="tsunamiBannerDetail"></span>
-            <span id="tsunamiMapKey" class="tsunami-map-key" hidden><i data-level="major_warning">━ 大津波警報</i><i data-level="warning">━ 警報</i><i data-level="advisory">━ 注意報</i><i data-level="forecast">━ 予報</i><i class="coast-unverified">┅ 現況未確認</i></span>
-          </a>
-          <section id="strongMonitor" class="map-toolbar" aria-labelledby="strongMonitorHeading">
-            <div class="monitor-heading">
-              <h2 id="strongMonitorHeading">全国の揺れ</h2>
-              <span id="monitorStatus" role="status">待機中</span>
-            </div>
-            <div id="monitorTabs" class="monitor-tabs" role="tablist" aria-label="全国地図の観測指標">
-              <button id="viewIntensity" type="button" role="tab" aria-selected="true" aria-controls="monitorDisplay">リアルタイム震度</button>
-              <button id="viewAcceleration" type="button" role="tab" aria-selected="false" aria-controls="monitorDisplay" tabindex="-1">最大加速度</button>
-            </div>
-            <button id="fullscreenToggle" class="fullscreen-toggle" type="button" aria-pressed="false" aria-label="ブラウザーの枠も隠して全画面で表示" title="ブラウザーの枠も隠して全画面で表示" hidden>
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
-            </button>
-            <div id="monitorCaption" class="monitor-caption">
-              <strong id="monitorTitle">リアルタイム震度（地表・目安）</strong>
-              <time id="monitorTime">観測画像未受信</time>
-            </div>
-          </section>
-        </div>
+        <a id="tsunamiBanner" class="tsunami-banner" href="#tsunamiCard" data-level="unknown" hidden aria-live="polite">
+          <strong id="tsunamiBannerTitle">津波情報</strong><span id="tsunamiBannerDetail"></span>
+          <span id="tsunamiMapKey" class="tsunami-map-key" hidden><i data-level="major_warning">━ 大津波警報</i><i data-level="warning">━ 警報</i><i data-level="advisory">━ 注意報</i><i data-level="forecast">━ 予報</i><i class="coast-unverified">┅ 現況未確認</i></span>
+        </a>
         <div id="wavePrediction" class="wave-prediction" hidden aria-label="P波・S波の簡易到達予測"></div>
         <section id="replayPanel" class="replay-panel" aria-label="過去の地震のリプレイ" hidden>
           <p class="replay-badge">リプレイ中（過去の地震です）</p>
@@ -66,282 +179,154 @@
       </div>
     </section>
 
-    <div id="infoPanel" class="info-panel">
-      <button id="panelToggle" class="panel-toggle" type="button" aria-expanded="false" aria-controls="infoPanelBody" aria-label="震度・地震情報と設定">
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
-        <span>情報</span>
-      </button>
-      <div id="infoPanelBody" class="info-panel-body">
-        <header class="topbar">
-          <div class="app-brand">
-            <h1>QuakeWatch ver15</h1>
-            <span id="appVersion" class="app-version" aria-label="バージョン">v15.0.94</span>
-            <time id="currentTime" class="current-time" aria-label="現在時刻 日本時間"></time>
-          </div>
-          <div class="header-tools">
-            <div id="audioSummary" class="audio-summary" aria-label="音声の状態">
-              <span id="alarmSummary">警報音 OFF</span>
-              <span id="speechSummary">読み上げ OFF</span>
-            </div>
-            <a id="appMap" class="app-map" href="https://nekokun148.github.io/quakewatch-v15/" target="_blank" rel="noopener">地図を開く</a>
-            <button id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel" title="音声・接続設定">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
-              <span class="settings-label">設定</span>
-            </button>
-          </div>
-          <p id="status">接続準備中…</p>
-          <p id="speechFallback" class="speech-fallback" role="status" aria-live="polite" hidden></p>
-          <p id="settingsResumeNotice" class="settings-resume" role="status" hidden>保存した音声ON設定があります。<button id="settingsResumeAudio" type="button">音声ONを復元</button></p>
-          <section id="settingsPanel" class="controls settings-panel" aria-label="音声・接続設定" hidden>
-            <p id="versionDetails" class="version-details">QuakeWatch V15 / バージョン 15.0.94 / 更新日 2026-12-30</p>
-            <div class="settings-save">
-              <button id="settingsSave" type="button">設定を保存</button>
-              <button id="settingsClear" type="button">保存した設定を削除</button>
-              <p id="settingsSaveStatus" role="status">設定を変更して「設定を保存」を押してください。</p>
-              <p class="muted">観測指標・観測網・音声ON/OFFをこのブラウザーに保存します。声・VOICEVOX優先・現在地表示も記憶します。APIキーや外部サービスの許可は保存しません。</p>
-            </div>
-            <p class="view-switch"><a id="viewSwitch" href="?view=light">軽量表示に切り替える</a><span class="muted">軽量表示は地図・観測画像・P/S円を動かさず、速報・地震情報・津波情報と音だけを使います。</span></p>
-            <div class="alarm-control">
-              <div class="alarm-actions">
-                <label class="alarm-toggle"><input id="alarmToggle" type="checkbox">警報音</label>
-                <button id="alarmTest" type="button">警報音テスト</button>
-              </div>
-              <p id="alarmStatus" role="status">警報音 OFF</p>
-            </div>
-            <div class="location-control">
-              <button id="locationToggle" type="button" aria-pressed="false">現在地 OFF</button>
-              <p id="locationStatus" class="location-status" role="status">現在地 OFF</p>
-            </div>
-            <div class="speech-control">
-              <div class="speech-actions">
-                <button id="speechToggle" type="button" aria-pressed="false">🔇 読み上げ OFF</button>
-                <button id="speechTest" type="button">音声テスト</button>
-              </div>
-              <label class="speech-voice" for="speechVoice">
-                <span>読み上げの声</span>
-                <select id="speechVoice" disabled><option value="">自動選択（日本語）</option></select>
-              </label>
-              <button id="browserSpeech" class="browser-speech" type="button" title="ブラウザ標準の日本語音声を選択">ブラウザ標準</button>
-              <button id="googleSpeech" class="browser-speech" type="button" disabled aria-describedby="googleSpeechStatus">Google 日本語を選ぶ</button>
-              <p id="googleSpeechStatus" class="speech-status">Google 日本語音声を確認中</p>
-              <details class="cloud-voicevox" open>
-                <summary>クラウドVOICEVOX（アプリ不要）</summary>
-                <p id="cloudVoicevoxNotice">非公式のtts.questへ読み上げ文を送信します。生成音声のURLを知る人は音声を取得できる場合があります。利用制限・遅延時はブラウザ標準へ切り替えます。同意は保存しません。</p>
-                <label class="alarm-toggle"><input id="cloudVoicevoxConsent" type="checkbox" aria-describedby="cloudVoicevoxNotice">外部送信に同意して使う</label>
-                <button id="cloudVoicevoxRetry" type="button" disabled>話者一覧を再取得</button>
-                <p id="cloudVoicevoxStatus" class="speech-status" role="status" aria-live="polite">未許可・未接続</p>
-                <p><a href="https://voicevox.su-shiki.com/su-shikiapis/ttsquest/" target="_blank" rel="noopener noreferrer">サービスの説明</a> · <a href="https://voicevox.hiroshiba.jp/" target="_blank" rel="noopener noreferrer">VOICEVOX・話者の利用条件</a></p>
-              </details>
-              <details class="local-voicevox">
-                <summary>このPCのVOICEVOX（任意）</summary>
-                <div class="voicevox-control">
-                  <label class="alarm-toggle" title="このPCで起動中のVOICEVOXを使う場合のみON"><input id="voicevoxPrefer" type="checkbox" aria-describedby="voicevoxCompatibility">このPCのVOICEVOXを優先</label>
-                  <label class="voicevox-port" title="VOICEVOXの標準は50021です">ポート<input id="voicevoxPort" type="number" min="1" max="65535" step="1" value="50021" inputmode="numeric" autocomplete="off" aria-describedby="voicevoxPortHint"></label>
-                  <button id="voicevoxConnect" type="button" aria-describedby="voicevoxCompatibility">このPCへ接続</button>
-                  <span id="voicevoxStatus" role="status" aria-live="polite">VOICEVOX未接続（この端末）</span>
-                </div>
-                <p id="voicevoxCompatibility" class="speech-status">端末内連携はPC限定・アプリ起動が必要です。クラウドではVOICEVOXアプリ不要です。</p>
-                <p id="voicevoxPortHint" class="speech-status">ポートは標準の50021のまま使えます。VOICEVOX側で変えた場合だけ同じ番号にしてください。</p>
-              </details>
-              <p id="speechStatus" class="speech-status" role="status" aria-live="polite">停止中</p>
-            </div>
-            <button id="reconnect" type="button">再接続</button>
-          </section>
-        </header>
-        <aside class="side-panel">
-          <section id="tsunamiCard" class="card hazard-card" data-level="unknown" aria-labelledby="tsunamiHeading">
-            <h2 id="tsunamiHeading">津波情報</h2>
-            <strong id="tsunamiTitle" role="status">発表状況を確認中</strong>
-            <p id="tsunamiReportTime" class="muted">発表時刻：未確認</p>
-            <p id="tsunamiValidity" class="muted">未取得は津波なし・解除を意味しません。</p>
-            <p class="muted tsunami-sound-note">警報音ON時：大津波警報・津波警報の新規発表／区域追加／格上げで、緊急警報放送風の合成通知音が鳴ります。</p>
-            <p id="tsunamiAlarmStatus" class="muted" role="status">津波警報音：設定の「警報音」でON／OFFできます。</p>
-            <button id="tsunamiAlarmStop" type="button" disabled>津波警報音を停止</button>
-            <p id="tsunamiMapStatus" class="muted" role="status">発表対象の沿岸線を地図に表示します。</p>
-            <ul id="tsunamiAreas" class="tsunami-areas"></ul>
-            <details id="tsunamiOfficialDetails"><summary>気象庁の発表文</summary><p id="tsunamiOfficialText" class="hazard-text"></p></details>
-            <p id="tsunamiFeedStatus" class="muted" role="status">津波情報を取得準備中</p>
-            <p class="muted tsunami-source-note">原情報：気象庁 ／ 配信：Wolfx（非公式中継）</p>
-            <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami" target="_blank" rel="noopener noreferrer">気象庁の津波情報を確認</a>
-          </section>
-          <section id="distantCard" class="card" aria-labelledby="distantHeading">
-            <h2 id="distantHeading">遠地地震に関する情報</h2>
-            <strong id="distantTitle">気象庁の発表を確認中</strong>
-            <p id="distantReportTime" class="muted"></p>
-            <p id="distantDetails"></p>
-            <p id="distantOfficialText" class="hazard-text"></p>
-            <button id="distantFocus" type="button" disabled>遠地地震の震源を表示</button>
-            <p id="distantFeedStatus" class="muted" role="status">遠地地震情報を取得準備中</p>
-            <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map" target="_blank" rel="noopener noreferrer">気象庁の地震情報を確認</a>
-          </section>
-          <section class="card hero-card">
-            <div id="reportStage" class="label">現在の状態</div>
-            <div id="headline">地震情報を待機中</div>
-            <div id="headlineSub" class="muted">日本全国の情報を監視しています</div>
-          </section>
+    <aside class="side-panel">
+      <section id="tsunamiCard" class="card hazard-card" data-level="unknown" aria-labelledby="tsunamiHeading">
+        <h2 id="tsunamiHeading">津波情報</h2>
+        <strong id="tsunamiTitle" role="status">発表状況を確認中</strong>
+        <p id="tsunamiReportTime" class="muted">発表時刻：未確認</p>
+        <p id="tsunamiValidity" class="muted">未取得は津波なし・解除を意味しません。</p>
+        <p class="muted tsunami-sound-note">警報音ON時：大津波警報・津波警報の新規発表／区域追加／格上げで、緊急警報放送風の合成通知音が鳴ります。</p>
+        <p id="tsunamiAlarmStatus" class="muted" role="status">津波警報音：設定の「警報音」でON／OFFできます。</p>
+        <button id="tsunamiAlarmStop" type="button" disabled>津波警報音を停止</button>
+        <p id="tsunamiMapStatus" class="muted" role="status">発表対象の沿岸線を地図に表示します。</p>
+        <ul id="tsunamiAreas" class="tsunami-areas"></ul>
+        <details id="tsunamiOfficialDetails"><summary>気象庁の発表文</summary><p id="tsunamiOfficialText" class="hazard-text"></p></details>
+        <p id="tsunamiFeedStatus" class="muted" role="status">津波情報を取得準備中</p>
+        <p class="muted tsunami-source-note">原情報：気象庁 ／ 配信：Wolfx（非公式中継）</p>
+        <a href="https://www.jma.go.jp/bosai/map.html#contents=tsunami" target="_blank" rel="noopener noreferrer">気象庁の津波情報を確認</a>
+      </section>
+      <section id="distantCard" class="card" aria-labelledby="distantHeading">
+        <h2 id="distantHeading">遠地地震に関する情報</h2>
+        <strong id="distantTitle">気象庁の発表を確認中</strong>
+        <p id="distantReportTime" class="muted"></p>
+        <p id="distantDetails"></p>
+        <p id="distantOfficialText" class="hazard-text"></p>
+        <button id="distantFocus" type="button" disabled>遠地地震の震源を表示</button>
+        <p id="distantFeedStatus" class="muted" role="status">遠地地震情報を取得準備中</p>
+        <a href="https://www.jma.go.jp/bosai/map.html#contents=earthquake_map" target="_blank" rel="noopener noreferrer">気象庁の地震情報を確認</a>
+      </section>
+      <section class="card hero-card">
+        <div id="reportStage" class="label">現在の状態</div>
+        <div id="headline">地震情報を待機中</div>
+        <div id="headlineSub" class="muted">日本全国の情報を監視しています</div>
+      </section>
 
-          <section id="eewCard" class="card" hidden>
-            <h2>直近の緊急地震速報</h2>
-            <div id="eewDetails" class="details"></div>
-            <div id="eewRegions" class="region-list"></div>
-            <p id="eewWaveStatus" class="muted">P/S表示：震源情報待機中</p>
-          </section>
+      <section id="eewCard" class="card" hidden>
+        <h2>直近の緊急地震速報</h2>
+        <div id="eewDetails" class="details"></div>
+        <div id="eewRegions" class="region-list"></div>
+        <p id="eewWaveStatus" class="muted">P/S表示：震源情報待機中</p>
+      </section>
 
-          <details class="feed-settings">
-            <summary>受信状況・台湾情報</summary>
-          <section class="card">
-            <h2>DMDATA 共有受信</h2>
-            <p id="dmdataSharedStatus" class="muted" role="status" aria-live="polite">共有DMDATA / 配信サーバー準備中</p>
-            <p class="muted">警報・通常の地震情報のみ。予報は各自のAPIキーで受信します。</p>
-          </section>
+      <details class="feed-settings">
+        <summary>受信状況・台湾情報</summary>
+      <section class="card">
+        <h2>DMDATA 共有受信</h2>
+        <p id="dmdataSharedStatus" class="muted" role="status" aria-live="polite">共有DMDATA / 配信サーバー準備中</p>
+        <p class="muted">警報・通常の地震情報のみ。予報は各自のAPIキーで受信します。</p>
+      </section>
 
-          <section id="taiwanReports" class="card taiwan-reports" aria-labelledby="taiwanHeading">
-            <h2 id="taiwanHeading">台湾の地震情報</h2>
-            <label class="alarm-toggle"><input id="taiwanConsent" type="checkbox" aria-describedby="taiwanSource">台湾の公式RSS受信を許可（CWA）</label>
-            <p id="taiwanSource" class="muted">出典：台湾 中央氣象署（CWA）／公式RSSの見出しのみ・EEWではありません</p>
-            <p id="taiwanStatus" class="muted" role="status" aria-live="polite">未許可・未接続</p>
-            <ul id="taiwanItems" class="taiwan-items"></ul>
-            <p class="muted"><a href="https://www.cwa.gov.tw/V8/C/E/index.html" target="_blank" rel="noopener noreferrer">中央氣象署の地震情報</a> · <a href="https://www.cwa.gov.tw/V8/C/S/eservice/rss.html" target="_blank" rel="noopener noreferrer">RSS利用条件</a></p>
-          </section>
+      <section id="taiwanReports" class="card taiwan-reports" aria-labelledby="taiwanHeading">
+        <h2 id="taiwanHeading">台湾の地震情報</h2>
+        <label class="alarm-toggle"><input id="taiwanConsent" type="checkbox" aria-describedby="taiwanSource">台湾の公式RSS受信を許可（CWA）</label>
+        <p id="taiwanSource" class="muted">出典：台湾 中央氣象署（CWA）／公式RSSの見出しのみ・EEWではありません</p>
+        <p id="taiwanStatus" class="muted" role="status" aria-live="polite">未許可・未接続</p>
+        <ul id="taiwanItems" class="taiwan-items"></ul>
+        <p class="muted"><a href="https://www.cwa.gov.tw/V8/C/E/index.html" target="_blank" rel="noopener noreferrer">中央氣象署の地震情報</a> · <a href="https://www.cwa.gov.tw/V8/C/S/eservice/rss.html" target="_blank" rel="noopener noreferrer">RSS利用条件</a></p>
+      </section>
 
-          <section class="card">
-            <h2>緊急地震速報の受信先</h2>
-            <p id="wolfxFeedStatus" class="muted" role="status">Wolfx / 優先接続準備中</p>
-            <p id="yditsFeedStatus" class="muted" role="status">YDITS / 待機（Wolfx接続失敗時にサーバー1から接続）</p>
-            <p class="muted"><a href="https://wolfx.jp/docs/open-api/" target="_blank" rel="noopener noreferrer">Wolfx</a>：非公式の参考情報・WebSocketで優先受信し、受信後すぐ反映。Wolfx接続失敗時はYDITSのサーバー1→2→3、Wolfx復旧後は優先受信に戻ります。個人のDMDATA接続中はDMDATAを優先します。</p>
-          </section>
-          </details>
+      <section class="card">
+        <h2>緊急地震速報の受信先</h2>
+        <p id="wolfxFeedStatus" class="muted" role="status">Wolfx / 優先接続準備中</p>
+        <p id="yditsFeedStatus" class="muted" role="status">YDITS / 待機（Wolfx接続失敗時にサーバー1から接続）</p>
+        <p class="muted"><a href="https://wolfx.jp/docs/open-api/" target="_blank" rel="noopener noreferrer">Wolfx</a>：非公式の参考情報・WebSocketで優先受信し、受信後すぐ反映。Wolfx接続失敗時はYDITSのサーバー1→2→3、Wolfx復旧後は優先受信に戻ります。個人のDMDATA接続中はDMDATAを優先します。</p>
+      </section>
+      </details>
 
-          <section class="card" aria-labelledby="tremHeading">
-            <h2 id="tremHeading">台湾リアルタイム観測（TREM-Net）</h2>
-            <label class="alarm-toggle"><input id="tremConsent" type="checkbox" aria-describedby="tremNotice">TREM RTSの受信を許可</label>
-            <p id="tremNotice" class="muted">ONの間、ExpTechの観測点一覧とRTSストリームへ接続します。台湾方式の震度指標と加速度を表示します。</p>
-            <p id="tremStatus" class="muted" role="status" aria-live="polite">TREM RTS OFF</p>
-            <button id="showTaiwan" type="button">台湾を表示</button>
-            <button id="showJapan" type="button">日本全国を表示</button>
-            <ul id="tremStations" class="taiwan-items"></ul>
-            <p class="muted"><a href="https://exptech.dev/trem" target="_blank" rel="noopener noreferrer">出典：ExpTech TREM-Net</a></p>
-          </section>
+      <section class="card" aria-labelledby="tremHeading">
+        <h2 id="tremHeading">台湾リアルタイム観測（TREM-Net）</h2>
+        <label class="alarm-toggle"><input id="tremConsent" type="checkbox" aria-describedby="tremNotice">TREM RTSの受信を許可</label>
+        <p id="tremNotice" class="muted">ONの間、ExpTechの観測点一覧とRTSストリームへ接続します。台湾方式の震度指標と加速度を表示します。</p>
+        <p id="tremStatus" class="muted" role="status" aria-live="polite">TREM RTS OFF</p>
+        <button id="showTaiwan" type="button">台湾を表示</button>
+        <button id="showJapan" type="button">日本全国を表示</button>
+        <ul id="tremStations" class="taiwan-items"></ul>
+        <p class="muted"><a href="https://exptech.dev/trem" target="_blank" rel="noopener noreferrer">出典：ExpTech TREM-Net</a></p>
+      </section>
 
-          <details class="card monitor-change-panel">
-            <summary>画像色の変化（地震未確定）</summary>
-            <p id="monitorChangeStatus" class="muted">画像色の変化：比較待機 / 地震・震源未確定</p>
-            <div id="monitorChangedStations" class="region-list"></div>
-          </details>
+      <details class="card monitor-change-panel">
+        <summary>画像色の変化（地震未確定）</summary>
+        <p id="monitorChangeStatus" class="muted">画像色の変化：比較待機 / 地震・震源未確定</p>
+        <div id="monitorChangedStations" class="region-list"></div>
+      </details>
 
-          <section id="observationCard" class="card">
-            <h2>揺れを観測した地域</h2>
-            <p id="observationMeta" class="muted">観測震度を待機中</p>
-            <div id="regionSummary" class="region-summary-list"></div>
-            <div id="regions" class="region-list"><div class="muted">まだありません</div></div>
-            <p id="observationFeedStatus" class="muted" role="status">観測震度を取得中</p>
-          </section>
+      <section id="observationCard" class="card">
+        <h2>揺れを観測した地域</h2>
+        <p id="observationMeta" class="muted">観測震度を待機中</p>
+        <div id="regionSummary" class="region-summary-list"></div>
+        <div id="regions" class="region-list"><div class="muted">まだありません</div></div>
+        <p id="observationFeedStatus" class="muted" role="status">観測震度を取得中</p>
+      </section>
 
-          <section class="card" id="quakeCard">
-            <div class="section-heading">
-              <h2>最新地震</h2>
-              <button id="readLatest" type="button" aria-label="最新地震を読み上げ" title="最新地震を読み上げ" disabled>読み上げ</button>
-              <button id="replayLatest" class="replay-start" type="button" aria-label="最新地震をリプレイ再生">▶ リプレイ</button>
-            </div>
-            <div id="quakeDetails" class="details muted">待機中</div>
-          </section>
-
-          <section class="card">
-            <h2>地震履歴</h2>
-            <label for="quakeHistoryDay">発生日（日本時間）</label>
-            <select id="quakeHistoryDay">
-              <option value="0">今日</option>
-              <option value="1">昨日</option>
-              <option value="2">2日前</option>
-              <option value="3">3日前</option>
-              <option value="all">配信一覧のすべて</option>
-              <option value="date">日付を指定</option>
-            </select>
-            <label id="quakeHistoryDateLabel" for="quakeHistoryDate" hidden>表示する日付</label>
-            <input id="quakeHistoryDate" type="date" hidden>
-            <p id="quakeHistoryRange" class="muted">気象庁の配信一覧を取得中</p>
-            <p id="quakeHistoryCount" class="muted" role="status">履歴未受信</p>
-            <p id="quakeHistorySelection" class="muted"></p>
-            <button id="replaySelected" class="replay-start" type="button" hidden>▶ 選んだ地震をリプレイ</button>
-            <p id="replayMessage" class="muted replay-start" role="status"></p>
-            <p id="quakeWaveformHelp" class="muted" hidden>
-              上の発生時刻を使って防災科研の検索画面で地震を探せます。
-              <a href="https://www.kyoshin.bosai.go.jp/ja/eqdownload/" target="_blank" rel="noopener noreferrer">K-NET・KiK-netの強震記録を検索</a>
-              <a href="https://www.kyoshin.bosai.go.jp/kyoshin/download/" target="_blank" rel="noopener noreferrer">登録者向けダウンロード</a>
-              <a href="https://www.kyoshin.bosai.go.jp/ja/https_download/" target="_blank" rel="noopener noreferrer">ファイル形式・取得方法</a>
-            </p>
-            <div id="quakeHistory" class="quake-history"></div>
-          </section>
-
-          <section class="card">
-            <h2>揺れの報告</h2>
-            <div id="sensingReports" class="region-list"><div class="muted">まだありません</div></div>
-            <p id="sensingStatus" class="muted">P2Pの常時監視停止中・新規の利用者報告は未受信</p>
-          </section>
-
-          <section class="card small">
-            <h2>データ経路</h2>
-            <ul>
-              <li>Wolfx WebSocket 緊急地震速報（優先・受信後すぐ反映）／接続失敗時はYDITS（サーバー1→2→3）</li>
-              <li>気象庁 地震情報</li>
-              <li>気象庁 観測震度・観測点座標</li>
-              <li>防災科研 強震モニタ公式画像</li>
-              <li>緊急地震速報（EEW）</li>
-              <li>強震モニタ画像の色の変化（地震・震源未確定）</li>
-            </ul>
-            <p class="notice">※小さい色付き点は強震モニタ画像の色です。白枠の大きい点は気象庁の発表震度です。</p>
-            <p class="notice">※画像から正確な数値や地震発生は判定しません。灰色・海底の輪は観測値未受信です。</p>
-            <p class="notice">※J-SHISは地震ハザード・地盤情報であり、現在の観測値とは別の情報です。</p>
-            <p class="notice">※P波/S波は受信した震源情報からの到達予測表示です。</p>
-            <p class="notice">※端末の加速度センサーは地震検出に使用しません。</p>
-          </section>
-        </aside>
-        <div class="map-controls">
-          <p class="monitor-integration-note">強震モニタの観測画像・震源・P波・S波を統合表示 ／ P/S円の描画目標：60FPS</p>
-          <div id="mapSource" class="map-source">
-            <label for="stationNetwork">地図の観測網</label>
-            <select id="stationNetwork">
-              <option value="all">すべて</option>
-              <option value="K-NET">K-NET</option>
-              <option value="KiK-net">KiK-net</option>
-            </select>
-            <span id="monitorCoverage">観測画像の色：未受信</span>
-            <a id="monitorMaintenanceLink" href="https://www.kyoshin.bosai.go.jp/ja/news/" target="_blank" rel="noopener noreferrer" hidden>防災科研のメンテナンス案内</a>
-            <span id="monitorNetworkCoverage"></span>
-            <span id="observedExtentStatus">観測点の範囲：座標付き観測震度を待機中</span>
-            <a href="https://eqdata.sakura.ne.jp/kyoshin/" target="_blank" rel="noopener noreferrer">参考：さくら24H（同じ防災科研の観測画像）</a>
-            <a href="http://www.kmoni.bosai.go.jp/" target="_blank" rel="noopener noreferrer">防災科研 強震モニタ</a>
-            <a href="https://www.kyoshin.bosai.go.jp/ja/about_kmoni/" target="_blank" rel="noopener noreferrer">利用条件</a>
-          </div>
-          <details id="mapLegend" class="map-legend">
-            <summary>凡例</summary>
-            <p id="intensityLegendHeading" class="intensity-legend-heading">発表震度</p>
-            <ul class="intensity-legend" aria-labelledby="intensityLegendHeading">
-              <li class="intensity-1">1</li>
-              <li class="intensity-2">2</li>
-              <li class="intensity-3">3</li>
-              <li class="intensity-4">4</li>
-              <li class="intensity-5">5弱</li>
-              <li class="intensity-5-upper">5強</li>
-              <li class="intensity-6">6弱</li>
-              <li class="intensity-6-upper">6強</li>
-              <li class="intensity-7">7</li>
-            </ul>
-            <div class="legend">
-              <span><i class="dot land-station"></i>未受信</span>
-              <span><i class="dot sea-station"></i>海底観測点（未受信）</span>
-              <span><i class="dot epicenter"></i>震源</span>
-              <span><i class="dot" style="background:transparent;border:2px dotted #55dce8"></i>観測点を囲む範囲</span>
-              <span><i class="dot p-wave"></i>P波到達予測</span>
-              <span><i class="dot s-wave"></i>S波到達予測</span>
-              <span><i class="dot eew"></i>緊急地震速報</span>
-              <span><i class="dot sensing"></i>全国感知ネット</span>
-              <span><i class="dot current-location-dot"></i>現在地</span>
-            </div>
-          </details>
+      <section class="card" id="quakeCard">
+        <div class="section-heading">
+          <h2>最新地震</h2>
+          <button id="readLatest" type="button" aria-label="最新地震を読み上げ" title="最新地震を読み上げ" disabled>読み上げ</button>
+          <button id="replayLatest" class="replay-start" type="button" aria-label="最新地震をリプレイ再生">▶ リプレイ</button>
         </div>
-      </div>
-    </div>
+        <div id="quakeDetails" class="details muted">待機中</div>
+      </section>
+
+      <section class="card">
+        <h2>地震履歴</h2>
+        <label for="quakeHistoryDay">発生日（日本時間）</label>
+        <select id="quakeHistoryDay">
+          <option value="0">今日</option>
+          <option value="1">昨日</option>
+          <option value="2">2日前</option>
+          <option value="3">3日前</option>
+          <option value="all">配信一覧のすべて</option>
+          <option value="date">日付を指定</option>
+        </select>
+        <label id="quakeHistoryDateLabel" for="quakeHistoryDate" hidden>表示する日付</label>
+        <input id="quakeHistoryDate" type="date" hidden>
+        <p id="quakeHistoryRange" class="muted">気象庁の配信一覧を取得中</p>
+        <p id="quakeHistoryCount" class="muted" role="status">履歴未受信</p>
+        <p id="quakeHistorySelection" class="muted"></p>
+        <button id="replaySelected" class="replay-start" type="button" hidden>▶ 選んだ地震をリプレイ</button>
+        <p id="replayMessage" class="muted replay-start" role="status"></p>
+        <p id="quakeWaveformHelp" class="muted" hidden>
+          上の発生時刻を使って防災科研の検索画面で地震を探せます。
+          <a href="https://www.kyoshin.bosai.go.jp/ja/eqdownload/" target="_blank" rel="noopener noreferrer">K-NET・KiK-netの強震記録を検索</a>
+          <a href="https://www.kyoshin.bosai.go.jp/kyoshin/download/" target="_blank" rel="noopener noreferrer">登録者向けダウンロード</a>
+          <a href="https://www.kyoshin.bosai.go.jp/ja/https_download/" target="_blank" rel="noopener noreferrer">ファイル形式・取得方法</a>
+        </p>
+        <div id="quakeHistory" class="quake-history"></div>
+      </section>
+
+      <section class="card">
+        <h2>揺れの報告</h2>
+        <div id="sensingReports" class="region-list"><div class="muted">まだありません</div></div>
+        <p id="sensingStatus" class="muted">P2Pの常時監視停止中・新規の利用者報告は未受信</p>
+      </section>
+
+      <section class="card small">
+        <h2>データ経路</h2>
+        <ul>
+          <li>Wolfx WebSocket 緊急地震速報（優先・受信後すぐ反映）／接続失敗時はYDITS（サーバー1→2→3）</li>
+          <li>気象庁 地震情報</li>
+          <li>気象庁 観測震度・観測点座標</li>
+          <li>防災科研 強震モニタ公式画像</li>
+          <li>緊急地震速報（EEW）</li>
+          <li>強震モニタ画像の色の変化（地震・震源未確定）</li>
+        </ul>
+        <p class="notice">※小さい色付き点は強震モニタ画像の色です。白枠の大きい点は気象庁の発表震度です。</p>
+        <p class="notice">※画像から正確な数値や地震発生は判定しません。灰色・海底の輪は観測値未受信です。</p>
+        <p class="notice">※J-SHISは地震ハザード・地盤情報であり、現在の観測値とは別の情報です。</p>
+        <p class="notice">※P波/S波は受信した震源情報からの到達予測表示です。</p>
+        <p class="notice">※端末の加速度センサーは地震検出に使用しません。</p>
+      </section>
+    </aside>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

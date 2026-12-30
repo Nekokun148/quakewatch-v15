@@ -81,7 +81,7 @@ button:disabled {
 [data-level="cleared"], [data-level="none"] { --hazard-color: #a3b4c9; }
 #tsunamiTitle { display: block; font-size: 17px; color: var(--hazard-color, #fbbf24); }
 #tsunamiCard { border-left: 4px solid var(--hazard-color, #fbbf24); }
-.tsunami-banner { text-decoration: none; }
+.tsunami-banner { position: absolute; z-index: 850; left: 62px; right: 12px; top: 12px; padding: 7px 10px; border-radius: 4px; background: #142131f0; color: #edf5ff; text-decoration: none; }
 .tsunami-banner strong { display: block; color: var(--hazard-color, #fbbf24); font-size: 15px; }
 .tsunami-banner span { display: block; font-size: 10px; margin-top: 3px; overflow-wrap: anywhere; }
 .tsunami-areas { display: grid; gap: 5px; padding: 0; margin: 8px 0; list-style: none; max-height: 260px; overflow: auto; }
@@ -216,79 +216,44 @@ button:disabled {
   font-size: 12px;
 }
 
-/* The map fills the screen. Alerts and the connection state float on it; the rest slides in from the right. */
-.map-panel { position: fixed; inset: 0; isolation: isolate; background: #202126; }
-.map-panel #map { position: absolute; inset: 0; background: #202126; }
-.map-stage { position: absolute; inset: 0; }
-.map-overlay {
-  --side-room: 112px;
-  position: absolute; z-index: 850;
-  top: max(10px, env(safe-area-inset-top)); left: calc(54px + env(safe-area-inset-left));
-  display: grid; justify-items: start; gap: 6px;
-  width: min(460px, calc(100% - var(--side-room) - env(safe-area-inset-left) - env(safe-area-inset-right)));
-  pointer-events: none;
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  height: calc(100dvh - var(--topbar-height, 100px));
+  min-height: 440px;
 }
-.map-overlay > * {
-  max-width: 100%; margin: 0; padding: 6px 10px; border-radius: 6px;
-  background: #101722e6; color: #dce8f7; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; pointer-events: auto;
-}
-.map-overlay > .map-alert {
-  order: -3; display: grid; gap: 2px; justify-items: start; padding: 8px 12px; text-align: left; font-weight: 400;
-  border: 0; border-left: 6px solid var(--intensity-color, #aebbd0); background: #1d1420f5;
-}
-.map-alert strong { font-size: 18px; line-height: 1.35; color: var(--intensity-color, #f1f6ff); }
-.map-overlay > .tsunami-banner { order: -2; background: #142131f0; }
-.map-overlay > .settings-resume { order: -1; }
-.map-overlay > .speech-fallback { color: #ffd19e; }
-.map-overlay > .audio-summary { display: flex; justify-content: flex-start; padding: 4px 6px; }
-.map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.map-toolbar h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.monitor-tabs { order: -2; display: flex; gap: 4px; }
-.monitor-tabs button, .fullscreen-toggle { padding: 6px 10px; font-size: 12px; background: transparent; }
-.fullscreen-toggle { order: -1; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; }
-.fullscreen-toggle[aria-pressed="true"] { color: #c3f5fa; border-color: #56b6c4; }
-.monitor-caption { display: flex; flex-wrap: wrap; gap: 0 10px; }
-.monitor-caption time { color: #b2c0c9; font-variant-numeric: tabular-nums; }
-.map-stage .monitor-scale { position: absolute; top: calc(50% + 40px); right: calc(8px + env(safe-area-inset-right)); transform: translateY(-50%); z-index: 800; height: min(301px, calc(100% - 200px)); background: #000; pointer-events: none; }
 
-.info-panel {
-  position: fixed; inset: 0 0 0 auto; z-index: 20; width: min(380px, calc(100vw - 48px));
-  transform: translateX(100%); transition: transform .22s ease-out;
+.map-panel {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  height: 100%;
+  min-height: 0;
+  background: #202126;
 }
-.info-panel[data-open="true"] { transform: none; }
-.info-panel-body {
-  height: 100%; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0;
-  overflow-y: auto; overscroll-behavior: contain;
-  visibility: hidden; transition: visibility 0s .22s;
-  border-left: 1px solid #304056; background: #101722;
-}
-.info-panel[data-open="true"] .info-panel-body { visibility: visible; transition-delay: 0s; box-shadow: -8px 0 24px #0008; }
-.panel-toggle {
-  position: absolute; right: 100%; top: max(10px, env(safe-area-inset-top));
-  display: grid; justify-items: center; align-content: center; gap: 6px;
-  width: 40px; min-height: 96px; margin-right: env(safe-area-inset-right); padding: 8px 0;
-  border: 1px solid #56b6c4; border-right: 0; border-radius: 10px 0 0 10px; background: #163f4c; color: #c3f5fa;
-}
-.panel-toggle:hover { background: #1c5162; }
-.panel-toggle span { writing-mode: vertical-rl; letter-spacing: .15em; }
-.info-panel[data-open="true"] .panel-toggle { margin-right: 0; }
-.info-panel[data-open="true"] .panel-toggle svg { transform: rotate(180deg); }
-@media (min-width: 901px) {
-  /* Wide screens have room for the color scale and the map credits beside the open panel. */
-  .map-panel:has(+ .info-panel[data-open="true"]) .monitor-scale { right: 432px; }
-  .map-panel:has(+ .info-panel[data-open="true"]) .leaflet-bottom.leaflet-right { right: 380px; }
-}
-@media (pointer: coarse) { .map-overlay { --side-room: 118px; left: calc(66px + env(safe-area-inset-left)); } }
-@media (max-width: 600px) {
-  /* The selected tab already names the metric. */
-  .monitor-caption strong { display: none; }
-  .map-overlay > .map-toolbar { gap: 2px 8px; padding: 4px 8px; font-size: 10px; }
-  .monitor-tabs button { padding: 4px 7px; font-size: 11px; }
-}
-@media (prefers-reduced-motion: reduce) { .info-panel, .info-panel-body { transition: none; } }
 
-.monitor-integration-note { margin: 0; padding: 8px 12px 4px; font-size: 11px; line-height: 1.5; color: #b7c9de; }
-.map-source { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; padding: 6px 12px; font-size: 11px; color: #b6b9c1; }
+.map-panel #map {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  background: #202126;
+}
+
+.map-stage { flex: 1; position: relative; min-height: 0; }
+.map-controls { display: contents; }
+.map-source { order: 2; }
+.map-legend { order: 3; }
+.monitor-integration-note { grid-column: 1 / -1; margin: 0; padding: 4px 12px; font-size: 11px; line-height: 1.5; color: #b7c9de; }
+.map-toolbar { display: grid; grid-template-columns: 1fr auto; border-bottom: 1px solid #383a40; background: #25262c; }
+.map-toolbar .monitor-heading { padding: 7px 14px 3px; }
+.map-toolbar .monitor-tabs { padding: 8px 12px 4px; align-items: center; }
+.map-toolbar .monitor-tabs button { flex: none; min-width: 110px; }
+.map-toolbar .monitor-caption { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; padding: 3px 14px 6px; }
+.map-stage .monitor-scale { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); z-index: 800; height: min(301px, 75%); background: #000; pointer-events: none; }
+.map-stage .monitor-scale[hidden] { display: none; }
+.map-source { display: flex; flex-wrap: wrap; gap: 5px 14px; padding: 6px 12px; border-top: 1px solid #45464d; font-size: 10px; color: #b6b9c1; }
 .map-source a { color: #afcebd; }
 #stationNetwork { font-family: inherit; }
 #map[data-station-network="K-NET"] [data-network]:not([data-network="K-NET"]),
@@ -307,6 +272,14 @@ button:disabled {
 .quake-highlight-label span { display: block; font-size: 14px; }
 .quake-highlight-label small { display: block; font-size: 10px; color: #e2f0d9; }
 
+.monitor-tabs { display: flex; gap: 4px; padding: 0 12px 8px; }
+.monitor-tabs button { flex: 1; padding: 8px 6px; font-size: 12px; border-radius: 4px; background: transparent; }
+.monitor-tabs button[aria-selected="true"] { background: transparent; border-color: transparent; border-bottom-color: #92d9c3; color: #c5f6e5; }
+.monitor-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 12px; font-size: 11px; }
+.monitor-heading h2 { font-size: 15px; margin: 0; }
+.monitor-caption { display: grid; gap: 5px; padding: 0 12px 8px; font-size: 11px; }
+.monitor-caption strong { font-size: 12px; }
+.monitor-caption time { color: #b2c0c9; font-variant-numeric: tabular-nums; }
 #monitorStatus[data-phase="error"], #monitorStatus[data-phase="delayed"], #monitorStatus[data-phase="unavailable"] { color: #ffb8a9; }
 .monitor-scale { display: block; width: 55px; height: 301px; max-height: 100%; object-fit: contain; flex-shrink: 0; background: #fff; color-scheme: only light; }
 
@@ -361,7 +334,7 @@ button:disabled {
   background: transparent;
   font-size: 10px;
 }
-.map-legend { font-size: 11px; }
+.map-legend { background: #25262c; font-size: 11px; }
 .map-legend > summary { cursor: pointer; padding: 7px 12px; width: fit-content; min-height: 32px; }
 
 .intensity-legend-heading {
@@ -485,16 +458,13 @@ button:disabled {
 .scale { white-space: nowrap; flex-shrink: 0; }
 
 .side-panel {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
-  padding: 10px;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+  border-left: 1px solid #383a40;
+  background: #25262c;
 }
-/* An active tsunami warning leads the panel, then the latest earthquake. */
-.side-panel #tsunamiCard:is([data-level="major_warning"], [data-level="warning"], [data-level="advisory"]):not([data-expired="true"]) { order: -4; }
-.side-panel #eewCard { order: -3; }
-.side-panel .hero-card { order: -2; }
-.side-panel #quakeCard { order: -1; }
 
 .card {
   background: transparent;
@@ -718,6 +688,33 @@ button:disabled {
 }
 
 @media (max-width: 900px), (max-width: 1100px) and (orientation: portrait) {
+  .layout {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+  }
+
+  .side-panel {
+    border-left: 0;
+    border-top: 1px solid #24314a;
+    overflow: visible;
+  }
+
+  .map-panel,
+  .local-map {
+    min-height: 55vh;
+  }
+
+  .map-panel {
+    height: auto;
+  }
+
+  .map-stage { min-height: clamp(340px, 65dvh, 800px); }
+  .map-toolbar { grid-template-columns: 1fr; }
+  .map-toolbar .monitor-tabs { padding: 3px 12px 8px; }
+  .map-toolbar .monitor-tabs button { flex: 1; }
+  .map-toolbar .monitor-caption { gap: 5px; }
+
   .topbar {
     position: sticky;
     align-items: flex-start;
@@ -744,6 +741,7 @@ button:disabled {
   }
 }
 @media (min-width: 901px) and (max-width: 1200px) and (orientation: landscape) {
+  .layout { grid-template-columns: minmax(0, 1fr) 300px; }
   .controls { grid-template-columns: minmax(120px, .7fr) minmax(120px, .7fr) minmax(260px, 1.6fr) auto; }
 }
 @media (max-width: 600px) {
@@ -758,6 +756,8 @@ button:disabled {
   .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
   .speech-control { grid-column: 1 / -1; min-width: 0; }
   .current-time { white-space: normal; }
+  .map-panel { min-height: 0; }
+  .map-stage { min-height: clamp(320px, 62dvh, 600px); }
   .side-panel { padding-bottom: env(safe-area-inset-bottom); }
 }
 @media (pointer: coarse) {
@@ -769,6 +769,7 @@ button:disabled {
  .quake-history { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
  .quake-history button { width: 100%; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
 
+/* Keep the live map prominent while grouping controls and reports. */
 :root {
   color-scheme: dark;
 }
@@ -784,8 +785,9 @@ body { background: #101722; }
 .topbar > #status { white-space: normal; overflow-wrap: anywhere; color: #b7c9de; }
 
 .settings-panel { background: #101927; border: 1px solid #304056; border-radius: 10px; padding: 12px; }
-.map-controls { margin: 0 10px 10px; border-radius: 9px; background: #141e2c; }
+.map-toolbar, .map-source, .map-legend { background: #141e2c; }
 .monitor-tabs button[aria-selected="true"] { background: #163f4c; color: #c3f5fa; border-color: #56b6c4; }
+.side-panel { background: #101722; padding: 10px; }
 .side-panel .card { background: #172232; border-radius: 9px; margin-bottom: 8px; }
 .side-panel .hero-card { background: #1d2e43; }
 .side-panel .card h2 { color: #d9e7f8; }
@@ -799,8 +801,10 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
   .header-tools { min-width: 0; }
   .audio-summary { display: grid; gap: 2px; }
   .audio-summary span { padding: 2px 4px; }
+  .map-stage { min-height: clamp(300px, 57dvh, 600px); }
 }
 
+/* Keep the complete monitor visible on short, landscape phone screens. */
 @media (orientation: landscape) and (max-height: 600px) and (max-width: 1100px) {
   .topbar {
     padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
@@ -817,12 +821,41 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .topbar > #status { font-size: 10px; line-height: 1.3; }
+  .layout { display: block; height: auto; min-height: 0; }
+  .map-panel {
+    display: grid;
+    grid-template-columns: clamp(180px, 28vw, 240px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    height: max(160px, calc(100dvh - var(--topbar-height, 80px)));
+    min-height: 0;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .map-controls {
+    grid-area: 1 / 1;
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain;
+    background: #141e2c; border-right: 1px solid #304056;
+  }
+  .map-toolbar { display: block; flex: 0 0 auto; }
+  .map-toolbar .monitor-heading { padding: 6px 8px; gap: 3px; }
+  .monitor-heading h2 { font-size: 13px; }
+  #monitorStatus { font-size: 10px; overflow-wrap: anywhere; }
+  .map-toolbar .monitor-tabs { padding: 4px 8px; flex-wrap: wrap; }
+  .map-toolbar .monitor-tabs button { min-width: 0; min-height: 44px; font-size: 11px; }
+  .map-toolbar .monitor-caption { padding: 4px 8px; font-size: 10px; }
+  .map-source { flex: 0 0 auto; padding: 5px 8px; gap: 4px 8px; }
+  .map-legend { flex: 0 0 auto; }
+  .map-panel .map-stage {
+    grid-area: 1 / 2; min-width: 0; min-height: 0; height: 100%;
+  }
+  .side-panel { overflow: visible; border-left: 0; border-top: 1px solid #304056; }
 }
 
 .wave-prediction {
   position: absolute;
   left: 12px;
-  bottom: calc(var(--attribution-height, 0px) + 10px);
+  bottom: 12px;
   z-index: 850;
   max-width: calc(100% - 84px);
   padding: 8px 10px;
@@ -855,18 +888,15 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
 
 .view-switch { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; font-size: 12px; }
 .view-switch a { color: #9fd9ef; }
-[data-qw-view="light"] :is(.map-panel, .map-controls, .panel-toggle, .location-control, .monitor-change-panel, #tsunamiMapStatus, #distantFocus, #eewWaveStatus),
+[data-qw-view="light"] :is(.map-panel, .location-control, .monitor-change-panel, #tsunamiMapStatus, #distantFocus, #eewWaveStatus),
 [data-qw-view="light"] [aria-labelledby="tremHeading"] { display: none; }
 [data-qw-app="true"] .view-switch, [data-qw-app="false"] .app-map { display: none; }
 .app-map { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid #56b6c4; border-radius: 6px; background: #163f4c; color: #c3f5fa; font-weight: 700; text-decoration: none; white-space: nowrap; }
-[data-qw-view="light"] :is(.info-panel, .info-panel-body) { position: static; width: auto; height: auto; overflow: visible; transform: none; visibility: visible; border: 0; }
-[data-qw-view="light"] .side-panel { max-width: 720px; margin: 0 auto; }
-[data-qw-view="full"] { overflow: hidden; }
-[data-qw-view="full"] .topbar { position: static; padding: 10px 14px; }
-[data-qw-view="full"] .settings-panel { max-height: none; }
-[data-qw-view="full"] .controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-[data-qw-view="full"] .speech-control { grid-column: 1 / -1; }
-[data-qw-view="full"] #observationCard { order: -1; }
+[data-qw-view="light"] .layout { display: block; height: auto; min-height: 0; }
+[data-qw-view="light"] .side-panel { display: flex; flex-direction: column; max-width: 720px; margin: 0 auto; border: 0; overflow: visible; }
+[data-qw-view="light"] #eewCard { order: -3; }
+[data-qw-view="light"] .hero-card { order: -2; }
+[data-qw-view="light"] #quakeCard { order: -1; }
 
 .map-stage[data-replay="true"] { outline: 3px solid #b48cff; outline-offset: -3px; }
 .map-stage[data-replay="true"] :is(.wave-prediction, .quake-highlight-label, .leaflet-quakeHighlight-pane) { display: none; }
@@ -881,4 +911,72 @@ button:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visib
 #replayMode { flex: 1 1 130px; }
 #replayNote { color: #c9c0e0; font-size: 11px; }
 @media (max-width: 640px) { .replay-panel { left: 6px; width: calc(100% - 12px); gap: 2px; padding: 6px 8px; line-height: 1.35; } }
+#readLatest { margin-left: auto; }
 [data-qw-view="light"] .replay-start { display: none; }
+
+/* The apps' map window (?view=map, js/info-panel.js): the map fills the screen, warnings and the connection float on it, and the rest slides in from the right. */
+body[data-qw-layout="panel"] { overflow: hidden; }
+[data-qw-layout="panel"] .layout { display: block; height: auto; min-height: 0; }
+[data-qw-layout="panel"] .map-panel { position: fixed; inset: 0; display: block; height: auto; min-height: 0; padding: 0; }
+[data-qw-layout="panel"] .map-panel .map-stage { position: absolute; inset: 0; height: auto; min-height: 0; }
+[data-qw-layout="panel"] .map-overlay { --side-room: 112px; position: absolute; z-index: 850; top: max(10px, env(safe-area-inset-top)); left: calc(54px + env(safe-area-inset-left)); display: grid; justify-items: start; gap: 6px; width: min(460px, calc(100% - var(--side-room) - env(safe-area-inset-left) - env(safe-area-inset-right))); pointer-events: none; }
+[data-qw-layout="panel"] .map-overlay > * { position: static; max-width: 100%; margin: 0; padding: 6px 10px; border: 0; border-radius: 6px; background: #101722e6; color: #dce8f7; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; pointer-events: auto; }
+[data-qw-layout="panel"] .map-overlay > .map-alert { order: -3; display: grid; gap: 2px; justify-items: start; padding: 8px 12px; text-align: left; font-weight: 400; border-left: 6px solid var(--intensity-color, #aebbd0); background: #1d1420f5; }
+[data-qw-layout="panel"] .map-overlay > [hidden] { display: none; }
+[data-qw-layout="panel"] .map-alert strong { font-size: 18px; line-height: 1.35; color: var(--intensity-color, #f1f6ff); }
+[data-qw-layout="panel"] .map-overlay > .tsunami-banner { order: -2; background: #142131f0; }
+[data-qw-layout="panel"] .map-overlay > .settings-resume { order: -1; }
+[data-qw-layout="panel"] .map-overlay > .speech-fallback { color: #ffd19e; }
+[data-qw-layout="panel"] .map-overlay > .audio-summary { display: flex; justify-content: flex-start; padding: 4px 6px; }
+[data-qw-layout="panel"] .map-overlay > .map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+[data-qw-layout="panel"] .map-toolbar .monitor-heading { display: block; padding: 0; font-size: inherit; }
+[data-qw-layout="panel"] .map-toolbar h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[data-qw-layout="panel"] .map-toolbar .monitor-tabs { order: -2; flex-wrap: nowrap; padding: 0; }
+[data-qw-layout="panel"] .map-toolbar .monitor-tabs button, [data-qw-layout="panel"] .fullscreen-toggle { flex: 0 1 auto; min-width: 0; padding: 6px 10px; font-size: 12px; }
+[data-qw-layout="panel"] .fullscreen-toggle { order: -1; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; background: transparent; }
+[data-qw-layout="panel"] .fullscreen-toggle[hidden] { display: none; }
+[data-qw-layout="panel"] .fullscreen-toggle[aria-pressed="true"] { color: #c3f5fa; border-color: #56b6c4; }
+[data-qw-layout="panel"] .map-toolbar .monitor-caption { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 0 10px; padding: 0; font-size: inherit; }
+[data-qw-layout="panel"] .map-toolbar .monitor-caption strong { font-size: inherit; }
+[data-qw-layout="panel"] .map-stage .monitor-scale { top: calc(50% + 40px); right: calc(8px + env(safe-area-inset-right)); height: min(301px, calc(100% - 200px)); }
+[data-qw-layout="panel"] .wave-prediction { bottom: calc(var(--attribution-height, 0px) + 10px); }
+[data-qw-layout="panel"] .info-panel { position: fixed; inset: 0 0 0 auto; z-index: 20; width: min(380px, calc(100vw - 48px)); transform: translateX(100%); transition: transform .22s ease-out; }
+[data-qw-layout="panel"] .info-panel[data-open="true"] { transform: none; }
+[data-qw-layout="panel"] .info-panel-body { height: 100%; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) 0; overflow-y: auto; overscroll-behavior: contain; visibility: hidden; transition: visibility 0s .22s; border-left: 1px solid #304056; background: #101722; }
+[data-qw-layout="panel"] .info-panel[data-open="true"] .info-panel-body { visibility: visible; transition-delay: 0s; box-shadow: -8px 0 24px #0008; }
+[data-qw-layout="panel"] .panel-toggle { position: absolute; right: 100%; top: max(10px, env(safe-area-inset-top)); display: grid; justify-items: center; align-content: center; gap: 6px; width: 40px; min-height: 96px; margin-right: env(safe-area-inset-right); padding: 8px 0; border: 1px solid #56b6c4; border-right: 0; border-radius: 10px 0 0 10px; background: #163f4c; color: #c3f5fa; }
+[data-qw-layout="panel"] .panel-toggle:hover { background: #1c5162; }
+[data-qw-layout="panel"] .panel-toggle span { writing-mode: vertical-rl; letter-spacing: .15em; }
+[data-qw-layout="panel"] .info-panel[data-open="true"] .panel-toggle { margin-right: 0; }
+[data-qw-layout="panel"] .info-panel[data-open="true"] .panel-toggle svg { transform: rotate(180deg); }
+[data-qw-layout="panel"] .topbar { position: static; grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; }
+[data-qw-layout="panel"] .view-switch { display: none; }
+[data-qw-layout="panel"] .settings-panel { max-height: none; }
+[data-qw-layout="panel"] .controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+[data-qw-layout="panel"] .speech-control { grid-column: 1 / -1; }
+[data-qw-layout="panel"] .side-panel { display: flex; flex-direction: column; overflow: visible; border: 0; }
+[data-qw-layout="panel"] .side-panel #tsunamiCard:is([data-level="major_warning"], [data-level="warning"], [data-level="advisory"]):not([data-expired="true"]) { order: -4; }
+[data-qw-layout="panel"] .side-panel #eewCard { order: -3; }
+[data-qw-layout="panel"] .side-panel .hero-card { order: -2; }
+[data-qw-layout="panel"] .side-panel :is(#quakeCard, #observationCard) { order: -1; }
+[data-qw-layout="panel"] .map-controls { display: block; overflow: visible; margin: 0 10px 10px; border: 0; border-radius: 9px; background: #141e2c; }
+[data-qw-layout="panel"] .monitor-integration-note { padding: 8px 12px 4px; }
+[data-qw-layout="panel"] .map-source { align-items: center; padding: 6px 12px; border: 0; font-size: 11px; }
+[data-qw-layout="panel"] .map-source, [data-qw-layout="panel"] .map-legend { background: none; }
+@media (min-width: 901px) {
+  /* Wide screens have room for the color scale and the map credits beside the open panel. */
+  [data-qw-layout="panel"] .map-panel:has(+ .info-panel[data-open="true"]) .monitor-scale { right: 432px; }
+  [data-qw-layout="panel"] .map-panel:has(+ .info-panel[data-open="true"]) .leaflet-bottom.leaflet-right { right: 380px; }
+}
+@media (pointer: coarse) {
+  [data-qw-layout="panel"] .map-overlay { --side-room: 118px; left: calc(66px + env(safe-area-inset-left)); }
+}
+@media (max-width: 600px) {
+  /* The selected tab already names the metric. */
+  [data-qw-layout="panel"] .map-toolbar .monitor-caption strong { display: none; }
+  [data-qw-layout="panel"] .map-overlay > .map-toolbar { gap: 2px 8px; padding: 4px 8px; font-size: 10px; }
+  [data-qw-layout="panel"] .map-toolbar .monitor-tabs button { padding: 4px 7px; font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-qw-layout="panel"] .info-panel, [data-qw-layout="panel"] .info-panel-body { transition: none; }
+}

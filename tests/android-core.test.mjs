@@ -148,7 +148,7 @@ test('Android receiving rules', { skip: java ? false : 'Java is not installed' }
           const length = data[at + 1] & 127, mask = data.subarray(at + 2, at + 6);
           got.push((data[at] & 15) + ':' + Buffer.from(data.subarray(at + 6, at + 6 + length)).map((byte, i) => byte ^ mask[i % 4]).toString());
           at += 6 + length;
-          if (got.at(-1) === '1:ping') setTimeout(() => socket.destroy(), 100);
+          if (got.length === 3) setTimeout(() => socket.destroy(), 100);
         }
       });
     });
@@ -158,7 +158,7 @@ test('Android receiving rules', { skip: java ? false : 'Java is not installed' }
     let output = '';
     app.stdout.on('data', data => { output += data; });
     await new Promise(done => app.on('close', done));
-    assert.deepEqual(got, ['1:query_jmaeew', '10:p', '10:q', '1:ping']);
+    assert.deepEqual(got, ['1:query_jmaeew', '10:p', '10:q'], 'Wolfx heartbeats need no answer');
     assert.deepEqual(output.trim().split(/\r?\n/).map(line => Object.values(JSON.parse(line))[0]), ['CONNECTING', 'LIVE', 'jma_eew', 'RETRY', 'STOPPED']);
     assert.equal(connections, 1);
   });
@@ -188,6 +188,7 @@ test('the Android app keeps its safety rules', async () => {
   assert.match(code['MainActivity.java'], /CHIME\.equals\(path\) \? getResources\(\)\.openRawResource\(R\.raw\.eew_chime\)/);
   assert.match(code['MainActivity.java'], /level < TRIM_MEMORY_UI_HIDDEN[^;]*return;[\s\S]*?renderer\.terminate\(\);/);
   assert.match(code['MainActivity.java'], /removePage\(\);\s*if \(visible\) recreate\(\);/);
+  assert.match(code['MapActivity.java'], /loadUrl\(Screens\.PUBLIC_SITE \+ "\?view=map"\);/);
   const manifest = await readFile(join(root, 'apps/android/AndroidManifest.xml'), 'utf8');
   assert.equal(manifest.match(/android:exported="true"/g).length, 1);
   assert.match(manifest, /ReceiverService" android:process=":receiver" android:exported="false" android:directBootAware="true" android:foregroundServiceType="specialUse"/);

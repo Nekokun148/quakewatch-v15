@@ -111,6 +111,7 @@ export function mountQuakeReplay({ document, environment = window, getMap, getLe
     clock.speed = 1;
     $('monitorDisplay').dataset.replay = 'true';
     $('replayPanel').hidden = false;
+    $('monitorDisplay').scrollIntoView?.({ block: 'nearest' });
     prepare();
     restoreView = enterView([position, ...plan.points], $('replayPanel').offsetHeight || 0);
     spoken = announce(report);

@@ -1,12 +1,27 @@
 const ALERT_TIME = 180000;
 
-// The map fills the screen; everything else waits in a panel at the right edge.
+const OVERLAY = `<div id="mapOverlay" class="map-overlay"><button id="mapAlert" class="map-alert" type="button" hidden aria-live="assertive"><span id="mapAlertStage"></span><strong id="mapAlertTitle"></strong><span id="mapAlertDetail"></span></button></div>`;
+const FULLSCREEN = `<button id="fullscreenToggle" class="fullscreen-toggle" type="button" aria-pressed="false" aria-label="ブラウザーの枠も隠して全画面で表示" title="ブラウザーの枠も隠して全画面で表示" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>`;
+const PANEL = `<div id="infoPanel" class="info-panel"><button id="panelToggle" class="panel-toggle" type="button" aria-expanded="false" aria-controls="infoPanelBody" aria-label="震度・地震情報と設定"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg><span>情報</span></button><div id="infoPanelBody" class="info-panel-body"></div></div>`;
+
+// Rebuilds the website's page for the apps' map window: the map fills the screen and the rest waits in a panel at the right edge.
 // Alerts, the connection and whether sound is on stay on the map, so a closed panel never hides them.
+function arrange(document) {
+  const $ = id => document.getElementById(id), page = selector => document.querySelector(selector);
+  document.body.dataset.qwLayout = 'panel';
+  $('map').insertAdjacentHTML('afterend', OVERLAY);
+  page('.layout').insertAdjacentHTML('beforeend', PANEL);
+  $('monitorCaption').insertAdjacentHTML('beforebegin', FULLSCREEN);
+  $('mapOverlay').append($('tsunamiBanner'), $('strongMonitor'), $('settingsResumeNotice'), $('speechFallback'), $('status'), $('audioSummary'));
+  page('.map-controls').prepend(page('.monitor-integration-note'));
+  $('infoPanelBody').append(page('.topbar'), page('.side-panel'), page('.map-controls'));
+}
+
 export function mountInfoPanel({ document = window.document, environment = window } = {}) {
+  arrange(document);
   const $ = id => document.getElementById(id);
   const panel = $('infoPanel'), toggle = $('panelToggle'), body = $('infoPanelBody');
   let hideTimer;
-  for (const id of ['settingsResumeNotice', 'speechFallback', 'status', 'audioSummary']) $('mapOverlay').append($(id));
 
   function set(open, target) {
     panel.dataset.open = String(open);

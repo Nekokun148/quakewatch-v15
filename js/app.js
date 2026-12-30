@@ -94,9 +94,15 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) updateCurrentTime();
 });
 const topbar = document.querySelector('.topbar');
+function updateTopbarHeight() {
+  document.documentElement.style.setProperty('--topbar-height', `${topbar.offsetHeight}px`);
+}
+updateTopbarHeight();
+if ('ResizeObserver' in window) new ResizeObserver(updateTopbarHeight).observe(topbar);
 function setSettingsOpen(open) {
   $('settingsPanel').hidden = !open;
   $('settingsToggle').setAttribute('aria-expanded', String(open));
+  updateTopbarHeight();
 }
 $('settingsToggle').addEventListener('click', () => setSettingsOpen($('settingsPanel').hidden));
 topbar.addEventListener('keydown', event => {
@@ -840,8 +846,8 @@ function handleEEW(d, options = {}) {
     $('headlineSub').textContent = `${displayObservationTime(d.issue?.time || d.time)}${info.cancelled ? '' : info.areas.length ? ` / ${info.areas.length}地域${info.plum ? ' / PLUM法' : ''}` : ' / 地域別予測未受信'}`;
     $('reportStage').textContent = info.stage;
     setEventColor(document.querySelector('.hero-card'), info.cancelled ? -1 : info.maxScale);
-    if (!options.silent) {
-      state.panel?.showAlert({ stage: info.stage, title: $('headline').textContent, detail: $('headlineSub').textContent });
+    if (state.panel && !options.silent) {
+      state.panel.showAlert({ stage: info.stage, title: $('headline').textContent, detail: $('headlineSub').textContent });
       setEventColor($('mapAlert'), info.cancelled ? -1 : info.maxScale);
     }
   }
@@ -1279,7 +1285,8 @@ window.__quakeWatchV15 = { onData, state };
 $('stationNetwork').value = savedSettings?.network || 'all';
 // Selecting a metric still works in the light view, but no image is ever requested.
 if (lightView) strongMotion.start = () => {};
-if (!lightView) state.panel = mountInfoPanel();
+// Only the apps' map window asks for the full-screen map; the website keeps the reports beside it.
+if (!lightView && pageOptions.get('view') === 'map') state.panel = mountInfoPanel();
 if (!lightView) loadMap();
 if (!lightView) monitorMappingReady = loadMonitorMapping().catch(() => {
   document.body.dataset.qwMapping = 'error';
@@ -1318,7 +1325,7 @@ if (!lightView) state.replay = mountQuakeReplay({
   enterView(points, panelHeight) {
     const map = state.leafletMap, center = map.getCenter(), zoom = map.getZoom(), limits = map.options.maxBounds, preserved = preserveMapView;
     preserveMapView = true;
-    state.panel.close();
+    state.panel?.close();
     map.setMaxBounds(null);
     map.fitBounds(points.map(leafletLatLng), { paddingTopLeft: [50, 30], paddingBottomRight: [60, panelHeight + 40], maxZoom: 8, animate: false });
     return () => {

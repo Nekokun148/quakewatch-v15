@@ -32,7 +32,7 @@ public final class MapActivity extends Activity {
     });
     root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     Screens.show(this, root);
-    web.loadUrl(Screens.PUBLIC_SITE);
+    web.loadUrl(Screens.PUBLIC_SITE + "?view=map");
   }
 
   @Override protected void onStop() {

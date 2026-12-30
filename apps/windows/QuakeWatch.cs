@@ -464,6 +464,7 @@ namespace QuakeWatch
     {
         private readonly WebView2 web = new WebView2();
         private readonly CoreWebView2Environment environment;
+        private FormWindowState windowed;
 
         public MapWindow(CoreWebView2Environment environment, Icon icon)
         {
@@ -509,7 +510,23 @@ namespace QuakeWatch
                 {
                     if (args.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke(new Action(web.Reload));
                 };
-                core.Navigate(MainWindow.PublicSite);
+                // The button on the map asks for the whole screen, so the window frame has to go as well.
+                core.ContainsFullScreenElementChanged += delegate
+                {
+                    if (core.ContainsFullScreenElement)
+                    {
+                        windowed = WindowState;
+                        WindowState = FormWindowState.Normal; // A maximized window would keep the taskbar visible.
+                        FormBorderStyle = FormBorderStyle.None;
+                        WindowState = FormWindowState.Maximized;
+                    }
+                    else
+                    {
+                        FormBorderStyle = FormBorderStyle.Sizable;
+                        WindowState = windowed;
+                    }
+                };
+                core.Navigate(MainWindow.PublicSite + "?view=map");
             }
             catch (Exception error)
             {
