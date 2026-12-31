@@ -10,7 +10,7 @@ export const PUBLIC_FILES = [
   'js/trem-rts.js',
   'js/cloud-voicevox.js',
   'js/quake-highlight.js',
-  'js/replay.js', 'js/replay-ui.js', 'js/info-panel.js',
+  'js/replay.js', 'js/replay-ui.js', 'js/info-panel.js', 'js/map-zoom.js',
   'js/monitor-highlights.js',
   'js/taiwan-feed.js', 'js/taiwan-ui.js',
   'js/wolfx.js',

@@ -21,6 +21,7 @@ import { createQuakeHighlight } from './quake-highlight.js';
 import { createYditsFeed, createYditsEEWAdapter } from './ydits.js';
 import { createWolfxFeed } from './wolfx.js';
 import { createEpicenterFocus } from './epicenter-focus.js';
+import { mountMapZoom } from './map-zoom.js';
 import { animateWaves, WAVE_LIFETIME } from './waves.js';
 import { mountQuakeReplay } from './replay-ui.js';
 import { mountInfoPanel } from './info-panel.js';
@@ -323,6 +324,8 @@ function escapeHtml(s) {
 
 function addMarker(pos, title, kind = 'quake') {
   if (kind === 'quake' || kind === 'eew') {
+    state.epicenter = pos || null;
+    state.mapZoom?.update();
     state.markerLayer?.clearLayers();
     if (state.localMap) state.localMap.markerLayer.innerHTML = '';
   }
@@ -971,6 +974,7 @@ function fitJapanView() {
     animate: false
   });
   map.setMaxBounds(map.getBounds().extend([MAP_BOUNDS.south - 10, MAP_BOUNDS.west - 10]).extend([MAP_BOUNDS.north + 10, MAP_BOUNDS.east + 10]));
+  preserveMapView = false; // Fitting zooms the map too, which must not count as the user's own view.
 }
 
 function loadMap() {
@@ -987,9 +991,11 @@ function loadMap() {
     minZoom: 2,
     maxZoom: 18,
     zoomSnap: .25,
-    zoomControl: true
+    zoomControl: false
   }).setView([MAP_CENTER.lat, MAP_CENTER.lng], 5);
 
+  state.mapZoom = mountMapZoom({ map: state.leafletMap, L, document, showJapan: fitJapanView,
+    getEpicenter: () => state.epicenter, beforeMove: () => state.panel?.close() });
   state.leafletMap.createPane('landPane').style.zIndex = 200;
   fetch('data/basemap.geojson').then(response => {
     if (!response.ok) throw new Error('Basemap unavailable');
@@ -1029,6 +1035,8 @@ function loadMap() {
   }).addTo(state.leafletMap);
   fitJapanView();
   state.leafletMap.on('resize', () => { if (!preserveMapView) fitJapanView(); });
+  // A view chosen by hand stays when a phone turns or its address bar hides.
+  state.leafletMap.on('zoomend dragend', () => { preserveMapView = true; });
   updateDiagnostics();
 }
 

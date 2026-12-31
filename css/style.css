@@ -297,6 +297,12 @@ button:disabled {
   color: #9ec6ff;
 }
 
+.map-zoom button { display: block; width: 30px; height: 30px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: #fff; color: #17202b; font-size: 11px; font-weight: 700; line-height: 1; }
+.map-zoom button + button { border-top: 1px solid #ccc; }
+.map-zoom button:hover:not(:disabled) { background: #e8eef5; }
+.map-zoom button:disabled { background: #f4f4f4; color: #8d939c; opacity: 1; cursor: default; }
+.map-zoom button:focus-visible { outline: 3px solid #1479a8; outline-offset: -3px; }
+
 .quake-cross-icon {
   display: block;
   position: relative;
@@ -764,7 +770,8 @@ button:disabled {
   button, .speech-voice select { min-height: 44px; }
   .alarm-toggle { min-height: 44px; }
   input, select, .speech-voice select { font-size: 16px; }
-  .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
+  .leaflet-container .leaflet-bar.leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
+  .map-zoom button { width: 44px; height: 44px; font-size: 13px; }
 }
  .quake-history { display: grid; gap: 4px; max-height: 260px; overflow-y: auto; }
  .quake-history button { width: 100%; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
