@@ -150,6 +150,7 @@ const moveToEpicenter = createEpicenterFocus({ getMap: () => state.leafletMap,
 function focusEarthquake(report, position, options) {
   if (moveToEpicenter(report, position, options)) {
     preserveMapView = true;
+    state.mapZoom?.retry(() => moveToEpicenter(report, position, { manual: true }));
   }
 }
 

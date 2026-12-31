@@ -1,8 +1,21 @@
 export const EPICENTER_ZOOM = 8;
 
 /** Puts "whole country" and "epicenter" under the map's + and - buttons. */
-export function mountMapZoom({ map, L, document, showJapan, getEpicenter, beforeMove = () => {} }) {
+export function mountMapZoom({ map, L, document, showJapan, getEpicenter, beforeMove = () => {},
+  nextFrame = run => requestAnimationFrame(run) }) {
   L.control.zoom({ position: 'topleft', zoomInTitle: '拡大', zoomOutTitle: '縮小' }).addTo(map);
+  // Leaflet drops a new view while its quarter-second zoom animation runs, and an animation that was
+  // asked for just before starts with the next frame and replaces the view. Set the latest one again afterwards.
+  let zooming = false, latest = null;
+  map.on('zoomstart', () => { zooming = true; });
+  map.on('zoomend', () => { zooming = false; });
+  function retry(action) {
+    latest = action;
+    const check = () => {
+      if (zooming) map.once('zoomend', () => { if (latest === action) { latest = null; action(); } });
+    };
+    if (zooming) check(); else nextFrame(check);
+  }
   const bar = document.createElement('div');
   bar.className = 'leaflet-bar map-zoom';
   function button(text, title, action) {
@@ -11,7 +24,7 @@ export function mountMapZoom({ map, L, document, showJapan, getEpicenter, before
     element.textContent = text;
     element.title = title;
     element.setAttribute('aria-label', title);
-    element.addEventListener('click', () => { beforeMove(); action(); });
+    element.addEventListener('click', () => { beforeMove(); action(); retry(action); });
     bar.append(element);
     return element;
   }
@@ -29,5 +42,5 @@ export function mountMapZoom({ map, L, document, showJapan, getEpicenter, before
   control.addTo(map);
   function update() { epicenter.disabled = !getEpicenter(); }
   update();
-  return { update };
+  return { update, retry };
 }

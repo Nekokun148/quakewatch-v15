@@ -71,7 +71,7 @@ test('keyboard navigation switches the real integrated metric and moves focus to
 });
 
 test('automatic and manual epicenter focus preserve the visible map without switching off observations', () => {
-  const context = vm.createContext({ preserveMapView: false, moveToEpicenter: () => true });
+  const context = vm.createContext({ preserveMapView: false, moveToEpicenter: () => true, state: {} });
   const start = app.indexOf('function focusEarthquake(');
   vm.runInContext(app.slice(start, app.indexOf('function showToast(',start)),context);
   context.focusEarthquake({}, {}, {}); assert.equal(context.preserveMapView, true);

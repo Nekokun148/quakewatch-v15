@@ -7,17 +7,19 @@ import { EPICENTER_ZOOM, mountMapZoom } from '../js/map-zoom.js';
 const read = path => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 function harness({ zoom = 5.5, epicenter = null } = {}) {
-  const steps = [], added = [], state = { epicenter };
+  const steps = [], added = [], frames = [], state = { epicenter };
   const element = tag => ({ tag, children: [], attributes: {}, append(child) { this.children.push(child); },
     setAttribute(name, value) { this.attributes[name] = value; }, addEventListener(type, run) { this[type] = run; } });
-  const map = { getZoom: () => zoom, setMaxBounds: value => steps.push(['limits', value]), setView: (...args) => steps.push(['view', ...args]) };
+  const events = [];
+  const fire = name => { for (const event of events.filter(item => item.name === name)) { if (event.once) events.splice(events.indexOf(event), 1); event.run(); } };
+  const map = { on: (name, run) => events.push({ name, run }), once: (name, run) => events.push({ name, run, once: true }), getZoom: () => zoom, setMaxBounds: value => steps.push(['limits', value]), setView: (...args) => steps.push(['view', ...args]) };
   const control = options => ({ options, addTo() { added.push(this.onAdd ? this.onAdd() : options); } });
   const guarded = [];
   const L = { control: Object.assign(control, { zoom: control }), DomEvent: { disableClickPropagation: bar => guarded.push(bar) } };
   const zooming = mountMapZoom({ map, L, document: { createElement: element }, showJapan: () => steps.push(['japan']),
-    getEpicenter: () => state.epicenter, beforeMove: () => steps.push(['close']) });
+    getEpicenter: () => state.epicenter, beforeMove: () => steps.push(['close']), nextFrame: run => frames.push(run) });
   const [japan, quake] = added[1].children;
-  return { steps, added, state, guarded, zooming, japan, quake };
+  return { fire, frame: () => { for (const run of frames.splice(0)) run(); }, steps, added, state, guarded, zooming, japan, quake };
 }
 
 test('the map has + and - with Japanese names, then the whole country and the epicenter', () => {
@@ -46,6 +48,32 @@ test('the epicenter button works only while the map shows one, and never zooms o
   const near = harness({ zoom: 11, epicenter: { lat: 35, lng: 139 } });
   near.quake.click();
   assert.deepEqual(near.steps.at(-1), ['view', [35, 139], 11]);
+});
+
+test('a view asked for during a zoom animation is set again when the animation ends', async () => {
+  const h = harness({ epicenter: { lat: 38, lng: 142 } }), views = () => h.steps.filter(step => step[0] !== 'close');
+  h.fire('zoomstart');
+  h.japan.click();
+  assert.deepEqual(views(), [['japan']]);
+  h.fire('zoomend');
+  assert.deepEqual(views(), [['japan'], ['japan']]);
+  h.japan.click(); h.frame();
+  h.fire('zoomstart'); h.fire('zoomend');
+  assert.equal(views().length, 3, 'once per press, and never again after later zooms');
+  // A zoom asked for just before the press starts only with the next frame.
+  h.japan.click(); h.fire('zoomstart'); h.frame(); h.fire('zoomend');
+  assert.equal(views().length, 5);
+  // Only the latest wish counts.
+  h.fire('zoomstart'); h.quake.click(); h.japan.click(); h.fire('zoomend');
+  assert.deepEqual(views().slice(-2).map(step => step[0]), ['japan', 'japan']);
+  // A live warning that arrives in that quarter second still moves the map.
+  const app = await read('js/app.js'), moves = [], retries = [];
+  const context = vm.createContext({ preserveMapView: false, state: { mapZoom: { retry: action => retries.push(action) } },
+    moveToEpicenter: (...args) => { moves.push(args); return true; } });
+  vm.runInContext(app.slice(app.indexOf('function focusEarthquake('), app.indexOf('// Lets a host app')), context);
+  context.focusEarthquake('report', 'position', { silent: false });
+  retries[0]();
+  assert.deepEqual(JSON.parse(JSON.stringify(moves)), [['report', 'position', { silent: false }], ['report', 'position', { manual: true }]]);
 });
 
 test('a view chosen by hand survives a resize, but fitting Japan does not count as one', async () => {
